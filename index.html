@@ -1,0 +1,931 @@
+<title>Ingeniero de Residuos</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Juego de física: lanza cada residuo al contenedor correcto controlando ángulo, velocidad, gravedad y viento.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one-screen app. Header bar · canvas field (flex) · control panel (right on desktop, below on phone). Single dusk/industrial look, hi-vis orange accent. */
+:root {
+  --night: #121d27;
+  --panel: #1a2a36;
+  --panel-2: #213442;
+  --line: #2f4757;
+  --ink: #e9efe9;
+  --muted: #94a8b3;
+  --signal: #ff8a3d;
+  --signal-ink: #1b1007;
+  --ok: #61d48d;
+  --bad: #ff6464;
+  --bin-plas: #f2c230;
+  --bin-pap: #3584e4;
+  --bin-vid: #2fa35c;
+  --bin-org: #8d5a32;
+  --f-display: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+[hidden] { display: none !important; }
+body {
+  background: var(--night);
+  color: var(--ink);
+  font-family: var(--f-body);
+  font-size: 14px;
+  overflow: hidden;
+}
+.app {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  grid-template-columns: 1fr 320px;
+  grid-template-areas: "head head" "field side";
+}
+header {
+  grid-area: head;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-block: 10px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  background: var(--panel);
+  border-bottom: 3px solid transparent;
+  border-image: repeating-linear-gradient(-45deg, var(--signal) 0 10px, var(--night) 10px 20px) 3;
+}
+.brand { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.brand h1 {
+  margin: 0;
+  font-family: var(--f-display);
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  line-height: 1.1;
+}
+.brand h1 span { color: var(--signal); }
+.brand small { color: var(--muted); font-size: 12px; }
+.stats { margin-left: auto; display: flex; gap: 18px; flex-wrap: wrap; }
+.stat { display: flex; flex-direction: column; gap: 1px; }
+.stat b {
+  font-family: var(--f-mono);
+  font-weight: 500;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.label {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--muted);
+}
+.field { grid-area: field; position: relative; min-width: 0; min-height: 0; }
+canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+canvas:focus-visible { outline: 2px solid var(--signal); outline-offset: -2px; }
+
+aside {
+  grid-area: side;
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+.card {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.item-row { display: flex; gap: 12px; align-items: center; }
+#itemIcon { width: 56px; height: 56px; flex: none; background: var(--night); border-radius: 4px; }
+.item-name { font-family: var(--f-display); font-weight: 700; font-size: 18px; line-height: 1.15; }
+.item-meta { font-family: var(--f-mono); font-size: 12px; color: var(--muted); }
+.queue { display: flex; gap: 5px; }
+.queue i { width: 100%; height: 6px; border-radius: 3px; background: var(--line); }
+.queue i.ok { background: var(--ok); }
+.queue i.bad { background: var(--bad); }
+.queue i.miss { background: var(--muted); }
+.queue i.now { background: var(--signal); }
+
+.ctrl { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; }
+.ctrl output { font-family: var(--f-mono); font-size: 15px; font-variant-numeric: tabular-nums; }
+.ctrl input[type=range] { grid-column: 1 / -1; width: 100%; accent-color: var(--signal); }
+.btn {
+  font-family: var(--f-display);
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border: 0;
+  border-radius: 4px;
+  padding: 12px 16px;
+  background: var(--signal);
+  color: var(--signal-ink);
+  cursor: pointer;
+}
+.btn:hover { filter: brightness(1.08); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn:focus-visible, .ghost:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.ghost {
+  font: inherit;
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.check { display: flex; gap: 8px; align-items: center; color: var(--muted); cursor: pointer; }
+.check input { accent-color: var(--signal); }
+
+.readout {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  font-family: var(--f-mono);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.readout dt { color: var(--muted); }
+.readout dd { margin: 0; text-align: right; }
+.formula {
+  font-family: var(--f-mono);
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.6;
+  margin: 0;
+}
+.formula b { color: var(--ink); font-weight: 500; }
+#feedback { min-height: 3.2em; line-height: 1.45; }
+#feedback strong { font-family: var(--f-display); font-size: 15px; }
+#feedback.ok strong { color: var(--ok); }
+#feedback.bad strong { color: var(--bad); }
+.hint { color: var(--muted); font-size: 12.5px; line-height: 1.5; margin: 0; }
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(10, 17, 23, 0.72);
+  padding: 16px;
+  overflow-y: auto;
+}
+.dialog {
+  max-width: 440px;
+  width: 100%;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--signal);
+  border-radius: 6px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dialog h2 {
+  margin: 0;
+  font-family: var(--f-display);
+  font-size: 24px;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  text-wrap: balance;
+}
+.dialog p { margin: 0; line-height: 1.5; color: var(--ink); }
+.conds { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip {
+  font-family: var(--f-mono);
+  font-size: 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px 10px;
+  color: var(--ink);
+  background: var(--panel-2);
+}
+.bins-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; font-size: 13px; }
+.bins-legend span { display: flex; align-items: center; gap: 8px; }
+.bins-legend i { width: 12px; height: 12px; border-radius: 2px; flex: none; }
+
+@media (max-width: 760px) {
+  body { overflow: auto; }
+  .app {
+    height: auto;
+    min-height: 100%;
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(210px, 34vh) auto;
+    grid-template-areas: "head" "field" "side";
+  }
+  aside {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    overflow: visible;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .overlay { position: fixed; z-index: 5; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  .brand h1 { font-size: 17px; }
+  .stats { gap: 14px; margin-left: 0; }
+  .stat b { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
+</style>
+
+<div class="app">
+  <header>
+    <div class="brand">
+      <h1>Ingeniero <span>de Residuos</span></h1>
+      <small id="levelName">Nivel 1 · Patio de reciclaje</small>
+    </div>
+    <div class="stats">
+      <div class="stat"><span class="label">Nivel</span><b id="sLevel">1/6</b></div>
+      <div class="stat"><span class="label">Aciertos</span><b id="sHits">0/5</b></div>
+      <div class="stat"><span class="label">Puntaje</span><b id="sScore">0</b></div>
+      <div class="stat"><span class="label">Récord</span><b id="sBest">0</b></div>
+    </div>
+  </header>
+
+  <div class="field" id="field">
+    <canvas id="cv" tabindex="0" aria-label="Campo de lanzamiento. Arrastra hacia atrás para apuntar y suelta para lanzar. Flechas ajustan ángulo y velocidad, Espacio lanza."></canvas>
+    <div class="overlay" id="overlay">
+      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+        <span class="label" id="dlgEyebrow">Turno de planta</span>
+        <h2 id="dlgTitle">Ingeniero de Residuos</h2>
+        <div id="dlgBody"></div>
+        <button class="btn" id="dlgBtn" type="button">Comenzar</button>
+      </div>
+    </div>
+  </div>
+
+  <aside>
+    <section class="card" aria-live="polite">
+      <span class="label">Residuo a clasificar</span>
+      <div class="item-row">
+        <canvas id="itemIcon" width="112" height="112" aria-hidden="true"></canvas>
+        <div>
+          <div class="item-name" id="itemName">Botella PET</div>
+          <div class="item-meta" id="itemMeta">arrastre b = 0,07 s⁻¹</div>
+        </div>
+      </div>
+      <div class="queue" id="queue"></div>
+    </section>
+
+    <section class="card">
+      <div class="ctrl">
+        <label class="label" for="angle">Ángulo θ</label><output id="angleOut">45°</output>
+        <input type="range" id="angle" min="0" max="85" step="1" value="45">
+      </div>
+      <div class="ctrl">
+        <label class="label" for="speed">Velocidad inicial v₀</label><output id="speedOut">14,0 m/s</output>
+        <input type="range" id="speed" min="3" max="26" step="0.1" value="14">
+      </div>
+      <button class="btn" id="launch" type="button">Lanzar</button>
+      <label class="check"><input type="checkbox" id="guide" checked> Mostrar parábola ideal (sin aire)</label>
+    </section>
+
+    <section class="card">
+      <span class="label">Bitácora de vuelo</span>
+      <dl class="readout">
+        <dt>Gravedad g</dt><dd id="rG">9,81 m/s²</dd>
+        <dt>Viento</dt><dd id="rWind">0 m/s</dd>
+        <dt>Alcance ideal</dt><dd id="rRange">–</dd>
+        <dt>Altura máx. ideal</dt><dd id="rHmax">–</dd>
+        <dt>Tiempo de vuelo t</dt><dd id="rT">–</dd>
+        <dt>Posición (x, y)</dt><dd id="rPos">–</dd>
+        <dt>Rapidez |v|</dt><dd id="rV">–</dd>
+      </dl>
+    </section>
+
+    <section class="card">
+      <span class="label">Resultado</span>
+      <div id="feedback" class="hint">Elige el contenedor correcto para cada residuo. El viento y el arrastre del aire desvían el tiro respecto de la parábola ideal.</div>
+    </section>
+
+    <section class="card">
+      <span class="label">Modelo físico</span>
+      <p class="formula">
+        <b>a<sub>x</sub> = −b·(v<sub>x</sub> − w)</b><br>
+        <b>a<sub>y</sub> = −g − b·v<sub>y</sub></b><br>
+        Sin aire (b = 0, w = 0):<br>
+        x = v₀·cosθ·t<br>
+        y = h₀ + v₀·sinθ·t − ½·g·t²<br>
+        h₀ = 1,6 m (boca del lanzador)
+      </p>
+    </section>
+  </aside>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ---------- Datos ----------
+  const CATS = {
+    plas: { name: 'Plásticos y latas', short: 'PLÁSTICO', tiny: 'PLÁS', color: '#f2c230', dark: '#b88e14' },
+    pap:  { name: 'Papel y cartón',    short: 'PAPEL',    tiny: 'PAP',  color: '#3584e4', dark: '#1f5aa6' },
+    vid:  { name: 'Vidrio',            short: 'VIDRIO',   tiny: 'VID',  color: '#2fa35c', dark: '#1c6f3d' },
+    org:  { name: 'Orgánico',          short: 'ORGÁNICO', tiny: 'ORG',  color: '#8d5a32', dark: '#5e3a1f', text: '#d09a68' },
+  };
+
+  const ITEMS = [
+    { n: 'Botella PET',            cat: 'plas', kind: 'bottle', fill: '#a8d8ea', b: 0.07, fact: 'El PET reciclado se convierte en fibra textil, láminas o nuevas botellas.' },
+    { n: 'Lata de aluminio',       cat: 'plas', kind: 'can',    fill: '#c9d1d6', b: 0.05, fact: 'El aluminio se puede reciclar muchas veces sin perder sus propiedades.' },
+    { n: 'Botella de detergente',  cat: 'plas', kind: 'bottle', fill: '#f08a4b', b: 0.06, fact: 'El HDPE de los envases de limpieza es uno de los plásticos más reciclados.' },
+    { n: 'Diario',                 cat: 'pap',  kind: 'paper',  fill: '#ebe6d8', b: 0.12, fact: 'Es liviano: el aire lo frena más. La fibra de papel resiste varios ciclos de reciclaje.' },
+    { n: 'Caja de cartón',         cat: 'pap',  kind: 'box',    fill: '#c49a63', b: 0.09, fact: 'Aplanar las cajas reduce el volumen que ocupan en el camión recolector.' },
+    { n: 'Frasco de mermelada',    cat: 'vid',  kind: 'jar',    fill: '#9fd9bb', b: 0.03, fact: 'Es pesado: el viento casi no lo desvía. El vidrio se recicla sin perder calidad.' },
+    { n: 'Botella de vidrio',      cat: 'vid',  kind: 'bottle', fill: '#4f9b6e', b: 0.03, fact: 'Usar vidrio reciclado (calcín) reduce la energía que necesita el horno.' },
+    { n: 'Cáscara de plátano',     cat: 'org',  kind: 'peel',   fill: '#f0cf4a', b: 0.06, fact: 'Lo orgánico separado se convierte en compost en algunas semanas o meses.' },
+    { n: 'Manzana mordida',        cat: 'org',  kind: 'apple',  fill: '#d9493b', b: 0.04, fact: 'En un relleno sanitario, lo orgánico sin oxígeno genera metano, un gas de efecto invernadero.' },
+  ];
+
+  // Mundo en metros. y hacia arriba. Rectángulos: {x, y, w, h}
+  const LEVELS = [
+    { name: 'Patio de reciclaje',      g: 9.81, wind: 0,  bins: [12, 17, 22, 27], base: 0, obstacles: [],
+      intro: 'Sin viento y con gravedad terrestre. Ajusta ángulo y velocidad hasta que la parábola caiga dentro del contenedor.' },
+    { name: 'Planta de transferencia', g: 9.81, wind: 0,  bins: [15, 20.5, 26, 31.5], base: 0, obstacles: [{ x: 8, y: 0, w: 1, h: 3.8 }],
+      intro: 'Un muro de hormigón bloquea los tiros rasantes. Necesitas ángulos más altos.' },
+    { name: 'Viento costero',          g: 9.81, wind: 5,  bins: [14, 20, 26, 32], base: 0, obstacles: [],
+      intro: 'Viento a favor de 5 m/s. Los residuos livianos (papel) se desvían más que los pesados (vidrio).' },
+    { name: 'Contraviento',            g: 9.81, wind: -6, bins: [13, 19, 25, 31], base: 0, obstacles: [{ x: 9, y: 0, w: 0.8, h: 5 }],
+      intro: 'Viento en contra de 6 m/s y un muro. El tiro real se queda corto respecto de la parábola ideal.' },
+    { name: 'Relleno sanitario',       g: 9.81, wind: 3,  bins: [19.6, 23.2, 26.8, 30.4], base: 3.5, obstacles: [{ x: 18, y: 0, w: 14, h: 3.5 }],
+      intro: 'Los contenedores están sobre una plataforma de 3,5 m. El alcance cambia cuando el blanco está más alto que el lanzador.' },
+    { name: 'Base lunar',              g: 1.62, wind: 0,  bins: [16, 22, 28, 34], base: 0, obstacles: [{ x: 11, y: 7, w: 7, h: 0.6 }],
+      intro: 'En la Luna g = 1,62 m/s² y no hay aire. Con la misma velocidad llegarías seis veces más lejos: usa tiros suaves.' },
+  ];
+
+  const W = 40, VIEW_H = 16, R = 0.36, E = 0.42, MU = 0.5, BIN_W = 2.4, BIN_H = 1.8, WALL = 0.12;
+  const LAUNCH = { x: 2.5, y: 1.6 };
+  const THROWS = 5, PASS = 3;
+
+  // ---------- Estado ----------
+  const S = {
+    level: 0, score: 0, best: 0, hits: 0, throwIdx: 0, results: [],
+    deck: [], item: null, bins: [], segs: [], rects: [],
+    angle: 45, speed: 14, guide: true,
+    proj: null, trail: [], lastTrail: [], phase: 'menu', // menu | aim | fly | wait
+    aiming: null, popups: [], dust: [],
+  };
+  try { S.best = +localStorage.getItem('ir-best') || 0; } catch (e) {}
+
+  const $ = id => document.getElementById(id);
+  const cv = $('cv'), ctx = cv.getContext('2d');
+  const icv = $('itemIcon'), ictx = icv.getContext('2d');
+  const fmt = (v, d = 1) => v.toFixed(d).replace('.', ',');
+
+  // ---------- Geometría del nivel ----------
+  function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+  function rectSegs(r) {
+    const { x, y, w, h } = r;
+    return [[x, y, x + w, y], [x + w, y, x + w, y + h], [x + w, y + h, x, y + h], [x, y + h, x, y]];
+  }
+
+  function buildLevel() {
+    const L = LEVELS[S.level];
+    const cats = shuffle(Object.keys(CATS));
+    S.bins = L.bins.map((cx, i) => ({ cat: cats[i], x0: cx - BIN_W / 2, x1: cx + BIN_W / 2, base: L.base, h: BIN_H }));
+    S.rects = L.obstacles.slice();
+    S.segs = [];
+    S.rects.forEach(r => S.segs.push(...rectSegs(r)));
+    S.bins.forEach(b => {
+      S.segs.push([b.x0, b.base, b.x0, b.base + b.h]);
+      S.segs.push([b.x1, b.base, b.x1, b.base + b.h]);
+      S.segs.push([b.x0, b.base, b.x1, b.base]);
+    });
+    // Mazo: al menos un residuo de cada categoría
+    const byCat = Object.keys(CATS).map(c => shuffle(ITEMS.filter(i => i.cat === c))[0]);
+    const extra = shuffle(ITEMS.slice())[0];
+    S.deck = shuffle([...byCat, extra]).slice(0, THROWS);
+    S.hits = 0; S.throwIdx = 0; S.results = []; S.lastTrail = []; S.trail = [];
+    S.dust = Array.from({ length: 36 }, () => ({ x: Math.random() * W, y: 1 + Math.random() * 14, s: 0.4 + Math.random() * 0.8 }));
+    nextItem();
+    updateHud();
+  }
+
+  function nextItem() {
+    S.item = S.deck[S.throwIdx];
+    S.proj = null; S.trail = [];
+    S.phase = 'aim';
+    drawIcon();
+    $('itemName').textContent = S.item.n;
+    $('itemMeta').textContent = `arrastre b = ${fmt(S.item.b, 2)} s⁻¹`;
+    $('launch').disabled = false;
+    renderQueue();
+    updateIdeal();
+  }
+
+  // ---------- Física ----------
+  function launch() {
+    if (S.phase !== 'aim') return;
+    const th = S.angle * Math.PI / 180;
+    S.proj = { x: LAUNCH.x, y: LAUNCH.y, vx: S.speed * Math.cos(th), vy: S.speed * Math.sin(th), t: 0, rot: 0, spin: -4 - Math.random() * 4, rest: 0 };
+    S.trail = [[LAUNCH.x, LAUNCH.y]];
+    S.phase = 'fly';
+    $('launch').disabled = true;
+  }
+
+  function collideSeg(p, s) {
+    const [x1, y1, x2, y2] = s;
+    const dx = x2 - x1, dy = y2 - y1;
+    const len2 = dx * dx + dy * dy;
+    let t = ((p.x - x1) * dx + (p.y - y1) * dy) / len2;
+    t = Math.max(0, Math.min(1, t));
+    const cx = x1 + t * dx, cy = y1 + t * dy;
+    let nx = p.x - cx, ny = p.y - cy;
+    const d = Math.hypot(nx, ny);
+    const rr = R + WALL / 2;
+    if (d >= rr || d === 0) return;
+    nx /= d; ny /= d;
+    p.x = cx + nx * rr; p.y = cy + ny * rr;
+    const vn = p.vx * nx + p.vy * ny;
+    if (vn < 0) {
+      p.vx -= (1 + E) * vn * nx;
+      p.vy -= (1 + E) * vn * ny;
+      // fricción tangencial
+      const tx = -ny, ty = nx, vt = p.vx * tx + p.vy * ty;
+      p.vx -= vt * 0.08 * tx; p.vy -= vt * 0.08 * ty;
+    }
+  }
+
+  function step(dt) {
+    const p = S.proj, L = LEVELS[S.level], b = L.g < 2 ? 0 : S.item.b;
+    const ax = -b * (p.vx - L.wind);
+    const ay = -L.g - b * p.vy;
+    p.vx += ax * dt; p.vy += ay * dt;
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    p.t += dt;
+    p.rot += p.spin * dt;
+
+    if (p.y < R) {
+      p.y = R;
+      if (p.vy < 0) { p.vy = -p.vy * E; if (p.vy < 0.7) p.vy = 0; }
+      const f = MU * L.g * dt;
+      p.vx = Math.abs(p.vx) <= f ? 0 : p.vx - Math.sign(p.vx) * f;
+      p.spin = -p.vx / R;
+    }
+    for (const s of S.segs) collideSeg(p, s);
+
+    // ¿cayó en un contenedor?
+    for (const bin of S.bins) {
+      if (p.x > bin.x0 + WALL && p.x < bin.x1 - WALL && p.y > bin.base && p.y < bin.base + bin.h - R * 0.4) {
+        return finish(bin);
+      }
+    }
+    const v = Math.hypot(p.vx, p.vy);
+    p.rest = v < 0.3 ? p.rest + dt : 0;
+    if (p.rest > 0.5 || p.x < -3 || p.x > W + 3 || p.t > 20) return finish(null);
+  }
+
+  function finish(bin) {
+    const p = S.proj;
+    S.phase = 'wait';
+    S.lastTrail = S.trail.slice();
+    let res, msg, cls, pts = 0;
+    const cat = CATS[S.item.cat];
+    if (!bin) {
+      res = 'miss'; cls = 'bad';
+      msg = `<strong>Fuera</strong><br>${S.item.n} va en <b>${cat.name}</b>. ${S.item.fact}`;
+    } else if (bin.cat === S.item.cat) {
+      res = 'ok'; cls = 'ok';
+      pts = 100 + Math.round((bin.x0 + BIN_W / 2 - LAUNCH.x) * 3);
+      S.hits++;
+      msg = `<strong>Correcto · +${pts}</strong><br>${S.item.fact}`;
+    } else {
+      res = 'bad'; cls = 'bad'; pts = -40;
+      msg = `<strong>Contenedor equivocado · −40</strong><br>${S.item.n} va en <b>${cat.name}</b>, no en ${CATS[bin.cat].name.toLowerCase()}. Contaminar una fracción encarece su reciclaje.`;
+    }
+    S.score = Math.max(0, S.score + pts);
+    S.results.push(res);
+    S.popups.push({ x: p.x, y: p.y + 1, text: res === 'ok' ? `+${pts}` : res === 'bad' ? '−40' : 'Fuera', color: res === 'ok' ? '#61d48d' : '#ff6464', life: 1.4 });
+    const fb = $('feedback');
+    fb.className = cls; fb.innerHTML = msg;
+    updateHud(); renderQueue();
+    setTimeout(() => {
+      S.throwIdx++;
+      if (S.throwIdx >= THROWS) endLevel(); else nextItem();
+    }, 1500);
+  }
+
+  // ---------- Fórmulas ideales ----------
+  function ideal() {
+    const g = LEVELS[S.level].g, th = S.angle * Math.PI / 180, v = S.speed, h = LAUNCH.y;
+    const vx = v * Math.cos(th), vy = v * Math.sin(th);
+    const T = (vy + Math.sqrt(vy * vy + 2 * g * h)) / g;
+    return { R: LAUNCH.x + vx * T, Hm: h + vy * vy / (2 * g), T, vx, vy, g };
+  }
+
+  function updateIdeal() {
+    const L = LEVELS[S.level], id = ideal();
+    $('angleOut').textContent = `${S.angle}°`;
+    $('speedOut').textContent = `${fmt(S.speed)} m/s`;
+    $('rG').textContent = `${fmt(L.g, 2)} m/s²`;
+    $('rWind').textContent = L.wind === 0 ? '0 m/s' : `${Math.abs(L.wind)} m/s ${L.wind > 0 ? '→' : '←'}`;
+    $('rRange').textContent = `x = ${fmt(id.R)} m`;
+    $('rHmax').textContent = `${fmt(id.Hm)} m`;
+  }
+
+  // ---------- HUD ----------
+  function updateHud() {
+    const L = LEVELS[S.level];
+    $('levelName').textContent = `Nivel ${S.level + 1} · ${L.name}`;
+    $('sLevel').textContent = `${S.level + 1}/${LEVELS.length}`;
+    $('sHits').textContent = `${S.hits}/${THROWS}`;
+    $('sScore').textContent = S.score;
+    if (S.score > S.best) { S.best = S.score; try { localStorage.setItem('ir-best', S.best); } catch (e) {} }
+    $('sBest').textContent = S.best;
+  }
+
+  function renderQueue() {
+    const q = $('queue'); q.innerHTML = '';
+    for (let i = 0; i < THROWS; i++) {
+      const el = document.createElement('i');
+      if (S.results[i]) el.className = S.results[i];
+      else if (i === S.throwIdx && S.phase !== 'menu') el.className = 'now';
+      q.appendChild(el);
+    }
+  }
+
+  // ---------- Diálogos ----------
+  function legendHtml() {
+    return '<div class="bins-legend">' + Object.values(CATS).map(c => `<span><i style="background:${c.color}"></i>${c.name}</span>`).join('') + '</div>';
+  }
+  function showDialog(eyebrow, title, html, btn, onGo) {
+    $('dlgEyebrow').textContent = eyebrow;
+    $('dlgTitle').textContent = title;
+    $('dlgBody').innerHTML = html;
+    $('dlgBtn').textContent = btn;
+    $('dlgBtn').onclick = () => { $('overlay').hidden = true; onGo(); cv.focus(); };
+    $('overlay').hidden = false;
+    S.phase = 'menu';
+    setTimeout(() => $('dlgBtn').focus(), 0);
+  }
+  function levelIntro() {
+    const L = LEVELS[S.level];
+    buildLevel();
+    S.phase = 'menu';
+    renderQueue();
+    const wind = L.wind === 0 ? 'sin viento' : `viento ${Math.abs(L.wind)} m/s ${L.wind > 0 ? 'a favor →' : 'en contra ←'}`;
+    showDialog(`Nivel ${S.level + 1} de ${LEVELS.length}`, L.name,
+      `<div style="display:flex;flex-direction:column;gap:12px"><p>${L.intro}</p>
+       <div class="conds"><span class="chip">g = ${fmt(L.g, 2)} m/s²</span><span class="chip">${wind}</span><span class="chip">meta: ${PASS} de ${THROWS}</span></div>
+       ${S.level === 0 ? '<p class="hint">Arrastra hacia atrás sobre el campo (como una honda) y suelta para lanzar. También puedes usar los controles o el teclado: ← → ángulo, ↑ ↓ velocidad, Espacio lanza.</p>' + legendHtml() : ''}</div>`,
+      'Comenzar', () => { S.phase = 'aim'; renderQueue(); });
+  }
+  function endLevel() {
+    const passed = S.hits >= PASS;
+    const last = S.level === LEVELS.length - 1;
+    if (passed && last) {
+      showDialog('Turno completado', 'Planta en orden',
+        `<p>Clasificaste los residuos de los ${LEVELS.length} niveles. Puntaje final: <b>${S.score}</b>. Récord: <b>${S.best}</b>.</p>`,
+        'Jugar de nuevo', () => { S.level = 0; S.score = 0; levelIntro(); });
+    } else if (passed) {
+      showDialog(`Nivel ${S.level + 1} superado`, `${S.hits} de ${THROWS} aciertos`,
+        `<p>Puntaje acumulado: <b>${S.score}</b>.</p>`,
+        'Siguiente nivel', () => { S.level++; levelIntro(); });
+    } else {
+      showDialog(`Nivel ${S.level + 1}`, `${S.hits} de ${THROWS}: falta precisión`,
+        `<p>Necesitas ${PASS} aciertos para avanzar. Revisa la diferencia entre la parábola ideal y el tiro real: es el efecto del viento y el aire.</p>`,
+        'Reintentar', () => levelIntro());
+    }
+  }
+
+  // ---------- Entrada ----------
+  function setAim(angle, speed) {
+    S.angle = Math.round(Math.max(0, Math.min(85, angle)));
+    S.speed = Math.round(Math.max(3, Math.min(26, speed)) * 10) / 10;
+    $('angle').value = S.angle; $('speed').value = S.speed;
+    updateIdeal();
+  }
+  $('angle').addEventListener('input', e => setAim(+e.target.value, S.speed));
+  $('speed').addEventListener('input', e => setAim(S.angle, +e.target.value));
+  $('launch').addEventListener('click', launch);
+  $('guide').addEventListener('change', e => { S.guide = e.target.checked; });
+
+  cv.addEventListener('pointerdown', e => {
+    if (S.phase !== 'aim') return;
+    cv.setPointerCapture(e.pointerId);
+    S.aiming = { sx: e.offsetX, sy: e.offsetY, x: e.offsetX, y: e.offsetY };
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!S.aiming) return;
+    S.aiming.x = e.offsetX; S.aiming.y = e.offsetY;
+    const dx = S.aiming.sx - e.offsetX, dy = e.offsetY - S.aiming.sy;
+    const len = Math.hypot(dx, dy);
+    if (len < 6) return;
+    let a = Math.atan2(dy, dx) * 180 / Math.PI;
+    if (a < 0) a = dx >= 0 ? 0 : 85;
+    const pull = len / view.scale; // metros de arrastre
+    setAim(a, 3 + pull * 2.6);
+  });
+  const endAim = () => {
+    if (!S.aiming) return;
+    const a = S.aiming; S.aiming = null;
+    if (Math.hypot(a.x - a.sx, a.y - a.sy) > 12) launch();
+  };
+  cv.addEventListener('pointerup', endAim);
+  cv.addEventListener('pointercancel', () => { S.aiming = null; });
+
+  window.addEventListener('keydown', e => {
+    const tag = e.target.tagName;
+    if (tag === 'INPUT' || tag === 'BUTTON') return;
+    if (S.phase !== 'aim') return;
+    const k = e.key;
+    if (k === 'ArrowLeft') setAim(S.angle - 1, S.speed);
+    else if (k === 'ArrowRight') setAim(S.angle + 1, S.speed);
+    else if (k === 'ArrowUp') setAim(S.angle, S.speed + 0.2);
+    else if (k === 'ArrowDown') setAim(S.angle, S.speed - 0.2);
+    else if (k === ' ' || k === 'Enter') launch();
+    else return;
+    e.preventDefault();
+  });
+
+  // ---------- Render ----------
+  const view = { scale: 20, ox: 0, oy: 0, w: 0, h: 0, dpr: 1 };
+  function resize() {
+    const r = $('field').getBoundingClientRect();
+    view.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    view.w = r.width; view.h = r.height;
+    cv.width = Math.round(r.width * view.dpr); cv.height = Math.round(r.height * view.dpr);
+    view.scale = Math.min(r.width / W, r.height / VIEW_H);
+    view.ox = (r.width - W * view.scale) / 2;
+    view.oy = r.height - Math.max(0.9 * view.scale, 18);
+  }
+  const X = x => view.ox + x * view.scale;
+  const Y = y => view.oy - y * view.scale;
+
+  function drawItemShape(c, kind, fill, r) {
+    // coordenadas locales en unidades de r, y hacia abajo
+    c.fillStyle = fill; c.strokeStyle = 'rgba(0,0,0,0.45)'; c.lineWidth = r * 0.09;
+    c.beginPath();
+    switch (kind) {
+      case 'bottle':
+        c.roundRect(-r * 0.45, -r * 0.35, r * 0.9, r * 1.3, r * 0.2);
+        c.rect(-r * 0.2, -r * 0.95, r * 0.4, r * 0.62);
+        c.fill(); c.stroke();
+        c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(-r * 0.24, -r * 1.05, r * 0.48, r * 0.18);
+        break;
+      case 'can':
+        c.roundRect(-r * 0.5, -r * 0.8, r, r * 1.6, r * 0.12); c.fill(); c.stroke();
+        c.fillStyle = 'rgba(200,40,40,0.8)'; c.fillRect(-r * 0.5, -r * 0.2, r, r * 0.4);
+        break;
+      case 'paper':
+        c.rect(-r * 0.75, -r * 0.6, r * 1.5, r * 1.2); c.fill(); c.stroke();
+        c.strokeStyle = 'rgba(0,0,0,0.35)';
+        for (let i = -2; i <= 2; i++) { c.beginPath(); c.moveTo(-r * 0.55, i * r * 0.2); c.lineTo(r * 0.55, i * r * 0.2); c.stroke(); }
+        break;
+      case 'box':
+        c.rect(-r * 0.7, -r * 0.6, r * 1.4, r * 1.2); c.fill(); c.stroke();
+        c.fillStyle = 'rgba(255,240,200,0.55)'; c.fillRect(-r * 0.12, -r * 0.6, r * 0.24, r * 1.2);
+        break;
+      case 'jar':
+        c.roundRect(-r * 0.6, -r * 0.55, r * 1.2, r * 1.35, r * 0.25); c.fill(); c.stroke();
+        c.fillStyle = '#b5534a'; c.fillRect(-r * 0.55, -r * 0.85, r * 1.1, r * 0.32);
+        break;
+      case 'peel':
+        c.arc(0, -r * 0.2, r * 0.85, 0.15 * Math.PI, 0.85 * Math.PI);
+        c.arc(0, -r * 0.55, r * 0.95, 0.8 * Math.PI, 0.2 * Math.PI, true);
+        c.closePath(); c.fill(); c.stroke();
+        break;
+      case 'apple':
+        c.arc(0, r * 0.1, r * 0.75, 0, Math.PI * 2); c.fill(); c.stroke();
+        c.fillStyle = '#f3e3b5'; c.beginPath(); c.arc(r * 0.72, r * 0.05, r * 0.32, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#4c8a3a'; c.beginPath(); c.ellipse(r * 0.25, -r * 0.75, r * 0.3, r * 0.14, -0.5, 0, Math.PI * 2); c.fill();
+        break;
+    }
+  }
+
+  function drawIcon() {
+    ictx.setTransform(1, 0, 0, 1, 0, 0);
+    ictx.clearRect(0, 0, 112, 112);
+    ictx.translate(56, 58);
+    drawItemShape(ictx, S.item.kind, S.item.fill, 40);
+  }
+
+  function drawRect(r) {
+    const x = X(r.x), y = Y(r.y + r.h), w = r.w * view.scale, h = r.h * view.scale;
+    ctx.fillStyle = '#56626b'; ctx.fillRect(x, y, w, h);
+    ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 1;
+    for (let i = -h; i < w; i += 8) { ctx.beginPath(); ctx.moveTo(x + i, y + h); ctx.lineTo(x + i + h, y); ctx.stroke(); }
+    ctx.restore();
+    ctx.fillStyle = '#7b8891'; ctx.fillRect(x, y, w, Math.max(2, 0.12 * view.scale));
+  }
+
+  function drawBin(b) {
+    const c = CATS[b.cat], s = view.scale;
+    const x = X(b.x0), y = Y(b.base + b.h), w = BIN_W * s, h = b.h * s;
+    const wt = Math.max(2, WALL * s);
+    ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = c.color;
+    ctx.fillRect(x - wt / 2, y, wt, h);
+    ctx.fillRect(x + w - wt / 2, y, wt, h);
+    // panel frontal bajo (el residuo se ve "dentro")
+    ctx.fillRect(x, Y(b.base + b.h * 0.5), w, b.h * 0.5 * s);
+    ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.fillRect(x + w * 0.15, Y(b.base + b.h * 0.4), w * 0.7, Math.max(1, 0.06 * s));
+    ctx.fillStyle = c.dark; ctx.fillRect(x - 2, y - Math.max(3, 0.14 * s), w + 4, Math.max(3, 0.14 * s));
+    // etiqueta
+    const fs = Math.max(9, Math.min(14, s * 0.42));
+    ctx.font = `700 ${fs}px "Chakra Petch", system-ui, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    const label = ctx.measureText(c.short).width < w + 10 ? c.short : c.tiny;
+    ctx.fillStyle = c.text || c.color;
+    ctx.fillText(label, x + w / 2, y - Math.max(5, 0.25 * s));
+  }
+
+  function drawLauncher() {
+    const s = view.scale, px = X(LAUNCH.x), py = Y(LAUNCH.y);
+    ctx.fillStyle = '#3c4a54';
+    ctx.fillRect(px - 0.5 * s, py, 1 * s, LAUNCH.y * s);
+    ctx.fillStyle = '#ff8a3d';
+    for (let i = 0; i < 3; i++) ctx.fillRect(px - 0.5 * s, py + (0.25 + i * 0.5) * s, 1 * s, 0.18 * s);
+    ctx.save(); ctx.translate(px, py); ctx.rotate(-S.angle * Math.PI / 180);
+    ctx.fillStyle = '#c8d2d8'; ctx.fillRect(-0.3 * s, -0.28 * s, 1.5 * s, 0.56 * s);
+    ctx.fillStyle = '#ff8a3d'; ctx.fillRect(1.05 * s, -0.32 * s, 0.25 * s, 0.64 * s);
+    ctx.restore();
+    ctx.fillStyle = '#26323b'; ctx.beginPath(); ctx.arc(px, py, 0.35 * s, 0, Math.PI * 2); ctx.fill();
+  }
+
+  function drawIdeal() {
+    const id = ideal(), s = view.scale;
+    ctx.fillStyle = 'rgba(255,138,61,0.85)';
+    const n = 60;
+    for (let i = 1; i <= n; i++) {
+      const t = id.T * i / n;
+      const x = LAUNCH.x + id.vx * t, y = LAUNCH.y + id.vy * t - 0.5 * id.g * t * t;
+      if (x > W + 1 || y < 0) break;
+      ctx.beginPath(); ctx.arc(X(x), Y(y), Math.max(1.4, 0.07 * s), 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  function drawTrail(tr, color, w) {
+    if (tr.length < 2) return;
+    ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(X(tr[0][0]), Y(tr[0][1]));
+    for (const [x, y] of tr) ctx.lineTo(X(x), Y(y));
+    ctx.stroke();
+  }
+
+  function drawWindsock(L) {
+    const x = view.w - 16 - 120, y = 14;
+    ctx.fillStyle = 'rgba(18,29,39,0.7)';
+    ctx.beginPath(); ctx.roundRect(x, y, 120, 46, 4); ctx.fill();
+    ctx.fillStyle = '#94a8b3'; ctx.font = '500 10px "IBM Plex Mono", monospace';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.fillText('VIENTO', x + 10, y + 8);
+    ctx.fillStyle = '#e9efe9'; ctx.font = '500 14px "IBM Plex Mono", monospace';
+    const txt = L.g < 2 ? 'vacío' : L.wind === 0 ? '0 m/s' : `${Math.abs(L.wind)} m/s`;
+    ctx.fillText(txt, x + 10, y + 24);
+    if (L.wind !== 0) {
+      const cx = x + 92, cy = y + 30, dir = Math.sign(L.wind), len = 10 + Math.abs(L.wind) * 2;
+      ctx.strokeStyle = '#ff8a3d'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(cx - dir * len / 2, cy); ctx.lineTo(cx + dir * len / 2, cy);
+      ctx.lineTo(cx + dir * (len / 2 - 6), cy - 5); ctx.moveTo(cx + dir * len / 2, cy); ctx.lineTo(cx + dir * (len / 2 - 6), cy + 5);
+      ctx.stroke();
+    }
+  }
+
+  function render(dt) {
+    const L = LEVELS[S.level], s = view.scale;
+    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+    // cielo
+    const moon = L.g < 2;
+    const sky = ctx.createLinearGradient(0, 0, 0, view.h);
+    if (moon) { sky.addColorStop(0, '#05070c'); sky.addColorStop(1, '#1b2130'); }
+    else { sky.addColorStop(0, '#16283a'); sky.addColorStop(0.7, '#355368'); sky.addColorStop(1, '#5d6f73'); }
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, view.w, view.h);
+
+    if (moon) {
+      ctx.fillStyle = 'rgba(255,255,255,0.7)';
+      for (let i = 0; i < 70; i++) { const sx = (i * 137.5) % view.w, sy = (i * 71.3) % (view.oy - 20); ctx.fillRect(sx, sy, 1.5, 1.5); }
+      ctx.fillStyle = '#3d7bd6'; ctx.beginPath(); ctx.arc(view.w * 0.18, view.h * 0.18, Math.max(10, 1.1 * s), 0, Math.PI * 2); ctx.fill();
+    } else {
+      // siluetas industriales
+      ctx.fillStyle = 'rgba(16,28,38,0.55)';
+      const sil = [[5, 3.5, 4], [10, 6, 2], [24, 4.5, 6], [33, 7, 1.2], [36, 3, 5]];
+      for (const [x, h, w] of sil) ctx.fillRect(X(x), Y(h), w * s, h * s);
+      ctx.fillRect(X(33.3), Y(10), 0.6 * s, 3 * s);
+      // polvo arrastrado por el viento
+      ctx.fillStyle = 'rgba(233,239,233,0.22)';
+      for (const d of S.dust) {
+        d.x += (L.wind * 0.9 * d.s + 0.15) * dt; d.y += Math.sin((d.x + d.s * 9)) * 0.004;
+        if (d.x > W + 1) d.x = -1; if (d.x < -1) d.x = W + 1;
+        ctx.fillRect(X(d.x), Y(d.y), 2 + d.s * 2, 1.5);
+      }
+    }
+
+    // suelo
+    ctx.fillStyle = moon ? '#6d6f73' : '#3b3d32';
+    ctx.fillRect(0, view.oy, view.w, view.h - view.oy);
+    ctx.fillStyle = moon ? '#8b8d91' : '#55573f';
+    ctx.fillRect(0, view.oy, view.w, 3);
+
+    // regla de distancia
+    ctx.fillStyle = 'rgba(233,239,233,0.55)';
+    ctx.font = `500 ${Math.max(9, Math.min(11, s * 0.36))}px "IBM Plex Mono", monospace`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    for (let m = 0; m <= W; m += 5) {
+      ctx.fillRect(X(m) - 0.5, view.oy + 3, 1, 6);
+      if (view.h - view.oy > 20) ctx.fillText(`${m} m`, X(m), view.oy + 9);
+    }
+
+    S.rects.forEach(drawRect);
+    if (S.lastTrail.length) {
+      ctx.setLineDash([4, 5]); drawTrail(S.lastTrail, 'rgba(233,239,233,0.25)', 1.5); ctx.setLineDash([]);
+    }
+    if (S.guide && S.phase === 'aim') drawIdeal();
+    drawTrail(S.trail, 'rgba(233,239,233,0.7)', 2);
+
+    S.bins.forEach(drawBin);
+    drawLauncher();
+
+    // residuo
+    const p = S.proj;
+    if (S.item && S.phase !== 'menu') {
+      const ix = p ? p.x : LAUNCH.x, iy = p ? p.y : LAUNCH.y, rot = p ? p.rot : -S.angle * Math.PI / 180;
+      if (!(S.phase === 'wait' && !p)) {
+        ctx.save(); ctx.translate(X(ix), Y(iy)); ctx.rotate(rot);
+        drawItemShape(ctx, S.item.kind, S.item.fill, R * s * 1.25);
+        ctx.restore();
+      }
+    }
+
+    // vector de lanzamiento
+    if (S.phase === 'aim') {
+      const th = S.angle * Math.PI / 180, len = S.speed * 0.12;
+      ctx.strokeStyle = '#ff8a3d'; ctx.lineWidth = 2;
+      const ex = X(LAUNCH.x + Math.cos(th) * (1.6 + len)), ey = Y(LAUNCH.y + Math.sin(th) * (1.6 + len));
+      ctx.beginPath(); ctx.moveTo(X(LAUNCH.x + Math.cos(th) * 1.6), Y(LAUNCH.y + Math.sin(th) * 1.6)); ctx.lineTo(ex, ey); ctx.stroke();
+      ctx.fillStyle = '#e9efe9'; ctx.font = '500 12px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+      ctx.fillText(`${S.angle}° · ${fmt(S.speed)} m/s`, ex + 6, ey - 4);
+    }
+    if (S.aiming) {
+      ctx.strokeStyle = 'rgba(233,239,233,0.5)'; ctx.setLineDash([3, 4]); ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(S.aiming.sx, S.aiming.sy); ctx.lineTo(S.aiming.x, S.aiming.y); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#ff8a3d'; ctx.beginPath(); ctx.arc(S.aiming.sx, S.aiming.sy, 4, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // textos flotantes
+    S.popups = S.popups.filter(pp => (pp.life -= dt) > 0);
+    for (const pp of S.popups) {
+      pp.y += dt * 0.8;
+      ctx.globalAlpha = Math.min(1, pp.life);
+      ctx.fillStyle = pp.color; ctx.font = '700 20px "Chakra Petch", system-ui, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(pp.text, X(pp.x), Y(pp.y));
+      ctx.globalAlpha = 1;
+    }
+    drawWindsock(L);
+  }
+
+  // ---------- Bucle ----------
+  let last = performance.now(), acc = 0, trailTick = 0;
+  const DT = 1 / 240;
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (S.phase === 'fly' && S.proj) {
+      acc += dt;
+      while (acc >= DT && S.phase === 'fly') {
+        step(DT); acc -= DT;
+        if (++trailTick % 6 === 0 && S.proj) S.trail.push([S.proj.x, S.proj.y]);
+      }
+      const p = S.proj;
+      $('rT').textContent = `${fmt(p.t, 2)} s`;
+      $('rPos').textContent = `${fmt(p.x)} ; ${fmt(p.y)} m`;
+      $('rV').textContent = `${fmt(Math.hypot(p.vx, p.vy))} m/s`;
+    } else acc = 0;
+    render(dt);
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize', resize);
+  new ResizeObserver(resize).observe($('field'));
+  resize();
+
+  window.claude?.hot?.snapshot?.(() => ({ level: S.level, score: S.score }));
+  function start(data) {
+    if (data && typeof data.level === 'number') { S.level = data.level; S.score = data.score || 0; }
+    buildLevel();
+    S.phase = 'menu';
+    showDialog('Turno de planta', 'Ingeniero de Residuos',
+      `<div style="display:flex;flex-direction:column;gap:12px">
+        <p>Cada residuo debe terminar en su contenedor. Controlas el lanzador neumático: ángulo y velocidad inicial. La gravedad, el viento y el arrastre del aire hacen el resto.</p>
+        ${legendHtml()}
+        <p class="hint">${LEVELS.length} niveles · ${THROWS} lanzamientos por nivel · avanzas con ${PASS} aciertos.</p></div>`,
+      'Empezar turno', levelIntro);
+    requestAnimationFrame(frame);
+  }
+  window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+})();
+</script>
