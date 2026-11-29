@@ -384,7 +384,7 @@ if (matchMedia('(pointer: coarse)').matches) {
 }
 
 // ---------- Acciones ----------
-function release(p) { p.kickT = 0.28; ball.shotT = 0; ball.shotDist = Math.hypot(DIR[p.team] * WX - p.x, p.z); ball.owner = null; ball.last = p; p.cd = 0.35; ball.y = BR + 0.02; ball.ct = 0; ball.gkFeet = false; ball.curl = null; ball.passTo = null; ball.steer = null; }
+function release(p) { p.kickT = 0.28; ball.shotT = 0; ball.shotDist = Math.hypot(DIR[p.team] * WX - p.x, p.z); ball.owner = null; ball.last = p; p.cd = 0.35; ball.y = BR + 0.02; ball.ct = 0; ball.gkFeet = false; ball.curl = null; ball.passTo = null; }
 
 // ---------- Efecto (comba) ----------
 // ángulo entre hacia dónde mira el jugador y el arco: de frente = empeine (derecho); de costado = cara interna (comba)
@@ -568,7 +568,6 @@ function pass(p, lob) {
     ball.vx = dx / d * v0; ball.vz = dz / d * v0; ball.vy = 0;
     best.recvT = 1.5; best.recvX = tx; best.recvZ = tz;
     ball.passTo = best;   // destinatario: la controla con un poco más de alcance (la pelota va recta)
-    if (p.team === 0) markSteer(p);   // ventana breve para marcar la diagonal
   }
   if (p.team === 0) setHuman(best, true);
 }
@@ -599,7 +598,7 @@ function passThrough(p) {
   ball.vx = (tx - ball.x) / dist * h; ball.vz = (tz - ball.z) / dist * h; ball.vy = 0;
   best.recvT = 1.8; best.recvX = tx; best.recvZ = tz;
   ball.passTo = best;
-  if (p.team === 0) { setHuman(best); markSteer(p); }
+  if (p.team === 0) setHuman(best);
 }
 
 // cambio de jugador: 1) el más cercano al rival con la pelota; 2) si ya sos vos, el que está adelante para cortarle el avance
@@ -649,12 +648,6 @@ function doCut(p, dx, dz, feint) {
     q.wrongT = feint ? 0.75 : 0.5;
     if (feint) { q.vx += fakeX * 3; q.vz += fakeZ * 3; }
   }
-}
-
-// ventana breve para corregir el pase: guarda hacia dónde venía el jugador, así seguir apretando lo mismo no lo desvía
-function markSteer(p) {
-  const v = Math.hypot(p.vx, p.vz);
-  ball.steer = { t: 0.15, base: Math.atan2(ball.vz, ball.vx), mx: v > 1 ? p.vx / v : p.fx, mz: v > 1 ? p.vz / v : p.fz };
 }
 
 function startSlide(p) {
@@ -1043,17 +1036,6 @@ function step(dt) {
       let ix = (down('ArrowRight') ? 1 : 0) - (down('ArrowLeft') ? 1 : 0) + stick.x;
       let iz = (down('ArrowDown') ? 1 : 0) - (down('ArrowUp') ? 1 : 0) + stick.z;
       const m = Math.hypot(ix, iz);
-      // pase: en el instante inmediato después de pasar, la dirección marcada ajusta el rumbo (hasta ~25°); después va recta
-      const st = ball.steer;
-      if (st && st.t > 0 && !ball.owner) {
-        st.t -= dt;
-        if (m > 0.5 && (ix * st.mx + iz * st.mz) / m < 0.82) {   // solo si marcás una dirección nueva
-          let da = Math.atan2(iz, ix) - st.base;
-          while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
-          const a = st.base + clamp(da, -0.44, 0.44), v = Math.hypot(ball.vx, ball.vz);
-          ball.vx = Math.cos(a) * v; ball.vz = Math.sin(a) * v;
-        }
-      }
       // corrección de la comba con el joystick, justo después de patear
       const cu = ball.curl;
       if (cu && cu.t > 0 && !ball.owner && ball.ct > 0 && ball.last === p) {
