@@ -6,7 +6,7 @@ Abrí `index.html` desde un servidor web (por ejemplo `python3 -m http.server` d
 
 ## Modelo 3D
 
-`jugador.glb` tiene el modelo (piezas `Pajaro`, `Pelo`, `Remera`, `Pantalon`, `Medias`, `Botines`) y 13 animaciones de Mixamo: idle, run, kick, pass, slide, fall, rise, gkIdle, diveR, diveL, catch, dropKick, throw. Se armó a partir de los FBX de la carpeta `Futbol/` de la rama principal. Los colores de cada pieza los pone el juego.
+`jugador.glb` tiene el modelo (piezas `Pajaro`, `Pelo`, `Remera`, `Pantalon`, `Medias`, `Botines`) y 14 animaciones de Mixamo: idle, run, kick, pass, slide, fall, rise, gkIdle, sidestep, diveR, diveL, catch, dropKick, throw. Se armó a partir de los FBX de la carpeta `Futbol/` de la rama principal. Los colores de cada pieza los pone el juego.
 
 ## Controles
 

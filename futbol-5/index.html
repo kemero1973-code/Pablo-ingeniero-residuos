@@ -64,10 +64,10 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); t
 (() => {
 // ---------- Medidas (1 unidad ≈ 1 metro) ----------
 const L = 40, W = 25, HL = L / 2, HW = W / 2;      // líneas de la cancha
-const WX = HL + 1.3, WZ = HW + 1.3, WR = 4;          // valla perimetral (rectángulo redondeado)
+const WX = HL, WZ = HW + 1.3, WR = 1.5;         // valla: en el fondo coincide con la línea (el arco va sobre la línea de gol)
 const GW = 4.2, GH = 2.4, GD = 1.8, POST = 0.12;     // arco: medio ancho, alto, profundidad
 const CUBE = 0.55, PR = 0.3;  // la mitad de lado: cada jugador ocupa un 25% del espacio de antes                          // jugador: lado del cubo, radio de colisión
-const BR = 0.25;                                     // radio de la pelota
+const BR = 0.16;                                      // radio de la pelota (32 cm de diámetro, acorde a jugadores de 1,3 m)
 const G = 20;                                        // gravedad (un poco arcade)
 const DRIBBLE = PR + BR + 0.12;
 
@@ -1190,10 +1190,19 @@ function step(dt) {
     }
     // orientación: hacia donde se mueve
     const sp2 = Math.hypot(p.vx, p.vz);
-    if (sp2 > 0.6 && p.slide <= 0 && p.dive <= 0 && p.poke <= 0) {
+    if (sp2 > 0.6 && p.slide <= 0 && p.dive <= 0 && p.poke <= 0 && !(p.gk && !p.rush && ball.owner !== p)) {   // el arquero tiene su propia regla (abajo)
       const k = Math.min(1, dt * 14);
       const nx = p.fx + (p.vx / sp2 - p.fx) * k, nz = p.fz + (p.vz / sp2 - p.fz) * k, n = Math.hypot(nx, nz) || 1;
       p.fx = nx / n; p.fz = nz / n;
+    }
+    // el arquero mira siempre hacia la pelota (salvo cuando sale a buscarla o la tiene), nunca de espaldas a la cancha
+    if (p.gk && !p.rush && ball.owner !== p && p.dive <= 0 && p.stun <= 0) {
+      let tx = ball.x - p.x, tz = ball.z - p.z; const n = Math.hypot(tx, tz) || 1; tx /= n; tz /= n;
+      // como mucho 35° de giro respecto del frente de la cancha: se desplaza de costado sobre la línea
+      const lim = 0.61, ang = clamp(Math.atan2(tz, tx * DIR[p.team]), -lim, lim);
+      tx = Math.cos(ang) * DIR[p.team]; tz = Math.sin(ang);
+      const k = Math.min(1, dt * 10), nx = p.fx + (tx - p.fx) * k, nz = p.fz + (tz - p.fz) * k, m2 = Math.hypot(nx, nz) || 1;
+      p.fx = nx / m2; p.fz = nz / m2;
     }
     if (p === human && state.charging && (Math.abs(tvx) + Math.abs(tvz)) > 0.1) {
       const n = Math.hypot(tvx, tvz); p.fx = tvx / n; p.fz = tvz / n;
@@ -1486,6 +1495,7 @@ function animateModel(p, dt) {
     const right = (p.diveX * -p.fz + p.diveZ * p.fx) > 0;   // lado de la estirada respecto de hacia dónde mira
     playAnim(p, right ? 'diveR' : 'diveL', { once: true, dur: (p.diveDur || 0.4) + 0.45 }, 'dive' + p.diveDur);
   } else if (p.slide > 0) playAnim(p, 'slide', { once: true, dur: 0.62 });
+  else if (p.stun > 0 && (p.anim.key.startsWith('dive') || p.anim.key === 'slide')) { /* después de estirarse o barrerse, termina esa misma animación */ }
   else if (p.stun > 0.1) {
     if (!p.anim.key.startsWith('fall') && !p.anim.key.startsWith('rise')) p.anim.stunLen = p.stun;
     const half = (p.anim.stunLen || 0.5) / 2;
@@ -1499,7 +1509,12 @@ function animateModel(p, dt) {
   else if (holdsHands) playAnim(p, 'catch', { freeze: 0.68 }, 'hold');
   else if (throwIn) playAnim(p, 'throw', { freeze: 0.05 }, 'throwHold');
   else if (p.jumpT > 0) playAnim(p, 'catch', { once: true, dur: 0.35 }, 'jump');
-  else if (sp > 0.6) playAnim(p, 'run', { speed: clamp(sp / 5.5, 0.55, 1.6) });
+  else if (sp > 0.6) {
+    // el arquero se desplaza de costado con pasos laterales (la animación va hacia su izquierda; a la derecha, al revés)
+    const lat = p.vx * -p.fz + p.vz * p.fx, fwd = p.vx * p.fx + p.vz * p.fz;
+    if (p.gk && Math.abs(lat) > Math.abs(fwd)) playAnim(p, 'sidestep', { speed: (lat > 0 ? -1 : 1) * clamp(Math.abs(lat) / 1.43, 0.5, 2.5) });
+    else playAnim(p, 'run', { speed: clamp(sp / 5.5, 0.55, 1.6) });
+  }
   else playAnim(p, p.gk ? 'gkIdle' : 'idle');
   const jump = p.jumpT > 0 ? Math.sin(Math.PI * p.jumpT / 0.35) * p.jumpY : 0;
   p.anim.holder.position.y = jump;
