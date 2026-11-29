@@ -2,7 +2,11 @@
 
 Prototipo 3D de fútbol 5 vs 5 (Three.js r128, un solo archivo HTML). Cámara lateral elevada que sigue la pelota, muñecos animados por código (después se reemplazan por un modelo de Blender + Mixamo) y física arcade de pelota.
 
-Abrí `index.html` en el navegador (necesita internet para cargar Three.js desde cdnjs).
+Abrí `index.html` desde un servidor web (por ejemplo `python3 -m http.server` dentro de esta carpeta) para que cargue el modelo `jugador.glb`. Si se abre como archivo suelto, el navegador bloquea la carga del modelo y se ven los muñecos armados por código. Necesita internet para cargar Three.js.
+
+## Modelo 3D
+
+`jugador.glb` tiene el modelo (piezas `Pajaro`, `Pelo`, `Remera`, `Pantalon`, `Medias`, `Botines`) y 13 animaciones de Mixamo: idle, run, kick, pass, slide, fall, rise, gkIdle, diveR, diveL, catch, dropKick, throw. Se armó a partir de los FBX de la carpeta `Futbol/` de la rama principal. Los colores de cada pieza los pone el juego.
 
 ## Controles
 

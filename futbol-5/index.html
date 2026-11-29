@@ -58,6 +58,8 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); t
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
 <script>
 (() => {
 // ---------- Medidas (1 unidad ≈ 1 metro) ----------
@@ -263,7 +265,7 @@ function buildRig(t, i, gk) {
   for (const s of [-1, 1]) head.add(part(0.02, 0.05, 0.04, lam(0x111111), 0.141, 0.02, s * 0.06));
   body.add(head);
   scene.add(root);
-  return { root, body, legs, arms, shirt };
+  return { root, body, legs, arms, shirt, mats: { shirt, shorts, socks, shoe, skin, hair, hand } };
 }
 for (let t = 0; t < 2; t++) BASES.forEach((b, i) => {
   const rig = buildRig(t, i, !!b.gk);
@@ -384,7 +386,7 @@ if (matchMedia('(pointer: coarse)').matches) {
 }
 
 // ---------- Acciones ----------
-function release(p) { p.kickT = 0.28; ball.shotT = 0; ball.shotDist = Math.hypot(DIR[p.team] * WX - p.x, p.z); ball.owner = null; ball.last = p; p.cd = 0.35; ball.y = BR + 0.02; ball.ct = 0; ball.gkFeet = false; ball.curl = null; ball.passTo = null; }
+function release(p) { p.kickT = 0.28; p.kickKind = 'shot'; p.kickStamp = (p.kickStamp || 0) + 1; ball.shotT = 0; ball.shotDist = Math.hypot(DIR[p.team] * WX - p.x, p.z); ball.owner = null; ball.last = p; p.cd = 0.35; ball.y = BR + 0.02; ball.ct = 0; ball.gkFeet = false; ball.curl = null; ball.passTo = null; }
 
 // ---------- Efecto (comba) ----------
 // ángulo entre hacia dónde mira el jugador y el arco: de frente = empeine (derecho); de costado = cara interna (comba)
@@ -543,7 +545,7 @@ function pass(p, lob) {
   // los cortos son seguros; los largos tienen error según la distancia y la puntería
   const D = Math.hypot(best.x - p.x, best.z - p.z);
   const miss = Math.max(0, D - 8) * (1.2 - p.aim);
-  release(p);
+  release(p); p.kickKind = 'pass';
   if (lob) {
     const h = clamp(7 + D * 0.4, 8, 17), t = D / h;
     const tx = best.x + rvx * (t + lead) + rand(-1, 1) * miss * 0.06, tz = best.z + rvz * (t + lead) + rand(-1, 1) * miss * 0.06;
@@ -1417,8 +1419,81 @@ function animatePlayer(p, dt) {
 const humanRing = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.42, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false }));
 humanRing.rotation.x = -Math.PI / 2;
 scene.add(humanRing);
+// ---------- Modelo 3D (Blender/ZBrush + Mixamo) ----------
+// jugador.glb: el modelo con sus piezas (Pajaro, Pelo, Remera, Pantalon, Medias, Botines) y las animaciones.
+// Mientras carga (o si no se puede cargar) se ven los muñecos armados por código.
+const MODEL_H = 1.3;   // altura del jugador en metros
+// tramos útiles de cada animación (cuadros a 30 por segundo)
+const SEG = { kick: [14, 32], pass: [16, 32], slide: [6, 35], fall: [11, 27], rise: [33, 50], diveR: [22, 54], diveL: [22, 57],
+  catch: [4, 25], dropKick: [58, 78], throw: [45, 64] };
+function setupModel(gltf) {
+  const base = gltf.scene, clips = {};
+  for (const c of gltf.animations) clips[c.name] = c;
+  for (const [k, [a, b]] of Object.entries(SEG)) if (clips[k]) clips[k] = THREE.AnimationUtils.subclip(clips[k], k, a, b, 30);
+  base.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(base), sc = MODEL_H / ((box.max.y - box.min.y) || 1);
+  for (const p of players) {
+    const m = THREE.SkeletonUtils.clone(base), M = p.rig.mats;
+    m.traverse(o => {
+      if (!o.isMesh) return;
+      o.castShadow = true; o.frustumCulled = false;
+      const n = o.name;
+      o.material = /^Remera/.test(n) ? M.shirt : /^Medias/.test(n) ? M.socks : /^Pantalon/.test(n) ? M.shorts
+        : /^Botines/.test(n) ? M.shoe : /^Pelo/.test(n) ? M.hair : M.skin;
+      o.material.skinning = true; o.material.needsUpdate = true;   // r128: los materiales de un modelo con esqueleto necesitan esto
+    });
+    m.scale.setScalar(sc); m.rotation.y = Math.PI / 2;    // el modelo mira a +z; en el juego, adelante es +x
+    const holder = new THREE.Group(); holder.add(m);
+    p.rig.root.add(holder); p.rig.body.visible = false;
+    const mixer = new THREE.AnimationMixer(m), actions = {};
+    for (const k in clips) actions[k] = mixer.clipAction(clips[k]);
+    p.anim = { mixer, actions, holder, cur: null, key: '' };
+  }
+}
+if (THREE.GLTFLoader && THREE.SkeletonUtils) new THREE.GLTFLoader().load('jugador.glb', setupModel, undefined, () => {});
+// elige la animación según lo que hace el jugador
+function playAnim(p, name, { once = false, dur = 0, freeze = -1, speed = 1 } = {}, key = name) {
+  const A = p.anim, act = A.actions[name];
+  if (!act) return;
+  if (A.key !== key) {
+    act.reset(); act.enabled = true;
+    act.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity); act.clampWhenFinished = once;
+    act.timeScale = once && dur > 0 ? act.getClip().duration / dur : speed;
+    if (freeze >= 0) { act.time = freeze; act.timeScale = 0; }
+    if (A.cur && A.cur !== act) { act.crossFadeFrom(A.cur, 0.12, false); }
+    act.play();
+    A.cur = act; A.key = key;
+  } else if (!once && freeze < 0) act.timeScale = speed;
+}
+function animateModel(p, dt) {
+  const sp = Math.hypot(p.vx, p.vz), sps = state.setPiece;
+  const holdsHands = ball.owner === p && p.gk && !ball.gkFeet;
+  const throwIn = sps && sps.taker === p && sps.type === 'throwin';
+  if (p.dive > 0) {
+    const right = (p.diveX * -p.fz + p.diveZ * p.fx) > 0;   // lado de la estirada respecto de hacia dónde mira
+    playAnim(p, right ? 'diveR' : 'diveL', { once: true, dur: (p.diveDur || 0.4) + 0.45 }, 'dive' + p.diveDur);
+  } else if (p.slide > 0) playAnim(p, 'slide', { once: true, dur: 0.62 });
+  else if (p.stun > 0.1) {
+    if (!p.anim.key.startsWith('fall') && !p.anim.key.startsWith('rise')) p.anim.stunLen = p.stun;
+    const half = (p.anim.stunLen || 0.5) / 2;
+    if (p.stun > half) playAnim(p, 'fall', { once: true, dur: half }, 'fall');
+    else playAnim(p, 'rise', { once: true, dur: half }, 'rise');
+  } else if (p.kickT > 0) {
+    const kind = p.kickKind || 'shot';
+    const name = p.gk ? (kind === 'pass' ? 'throw' : 'dropKick') : (kind === 'pass' ? 'pass' : 'kick');
+    playAnim(p, name, { once: true, dur: 0.4 }, 'k' + name + p.kickStamp);
+  } else if (p.windup > 0 || (p === human && state.charging && ball.owner === p)) playAnim(p, 'kick', { freeze: 0.05 }, 'charge');
+  else if (holdsHands) playAnim(p, 'catch', { freeze: 0.68 }, 'hold');
+  else if (throwIn) playAnim(p, 'throw', { freeze: 0.05 }, 'throwHold');
+  else if (p.jumpT > 0) playAnim(p, 'catch', { once: true, dur: 0.35 }, 'jump');
+  else if (sp > 0.6) playAnim(p, 'run', { speed: clamp(sp / 5.5, 0.55, 1.6) });
+  else playAnim(p, p.gk ? 'gkIdle' : 'idle');
+  const jump = p.jumpT > 0 ? Math.sin(Math.PI * p.jumpT / 0.35) * p.jumpY : 0;
+  p.anim.holder.position.y = jump;
+  p.anim.mixer.update(dt * TIME_SCALE);
+}
 function syncMeshes(dt) {
-  for (const p of players) animatePlayer(p, dt);
+  for (const p of players) { animatePlayer(p, dt); if (p.anim) animateModel(p, dt); }
   humanRing.position.set(human.x, 0.02, human.z);
   // la pelota en las manos del arquero o arriba de la cabeza en el saque de banda
   const o = ball.owner;
