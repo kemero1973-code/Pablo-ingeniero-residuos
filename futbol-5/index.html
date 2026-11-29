@@ -536,12 +536,9 @@ function pass(p, lob) {
   const gk = mates.find(m => m.gk);
   if (gk && !p.gk && look(gk).dot > 0.85 && !mates.some(m => !m.gk && look(m).dot > 0.7)) best = gk;
   if (!best) best = gk;
-  // hacia dónde va a ir el receptor: si el pase es tuyo, pasa a tu control y sigue en la dirección que venís apretando
-  let rvx = best.vx, rvz = best.vz;
-  if (p.team === 0 && !best.gk) {
-    const sp = Math.hypot(p.vx, p.vz);
-    if (sp > 1) { rvx = p.vx / CARRY; rvz = p.vz / CARRY; }
-  }
+  // apunta adonde está el receptor, con un adelanto según su propio movimiento
+  // (después del pase el receptor va solo a cortar la pelota, así que no hace falta adivinar tu dirección)
+  const rvx = best.vx * 0.5, rvz = best.vz * 0.5;
   const rs = Math.hypot(rvx, rvz), lead = rs > 1 ? 0.8 / rs : 0;   // un poco por delante de él
   // los cortos son seguros; los largos tienen error según la distancia y la puntería
   const D = Math.hypot(best.x - p.x, best.z - p.z);
@@ -556,10 +553,10 @@ function pass(p, lob) {
   } else {
     // rodando, la pelota pierde velocidad: sale con la justa para llegar a PASS_ARRIVE
     let tx = best.x, tz = best.z, v0 = PASS_ARRIVE;
-    for (let i = 0; i < 2; i++) {     // apunta adonde va a estar el compañero
+    for (let i = 0; i < 6; i++) {     // apunta adonde va a estar el compañero (se recalcula hasta converger)
       const d = Math.hypot(tx - ball.x, tz - ball.z);
       v0 = clamp(PASS_ARRIVE + d, 9, 22);   // un pase nunca sale más fuerte que un tiro
-      const t = Math.log(v0 / PASS_ARRIVE);
+      const t = -Math.log(Math.max(0.05, 1 - d / v0));   // tiempo real de viaje rodando (frena por el roce)
       tx = best.x + rvx * (t + lead); tz = best.z + rvz * (t + lead);
     }
     let dx = tx - ball.x, dz = tz - ball.z;
@@ -580,7 +577,7 @@ function pickMate(p) {
   const cone = cands.filter(m => look(m).dot > 0.34);
   let best = null, top = -1e9;
   for (const m of (cone.length ? cone : cands)) {
-    const L = look(m), sc = L.dot * 1.5 - L.d * 0.02;
+    const L = look(m), sc = cone.length ? L.dot * 1.5 - L.d * 0.02 : -L.d;   // si no hay nadie adonde mira: el más cercano
     if (sc > top) { top = sc; best = m; }
   }
   return best;
@@ -975,7 +972,7 @@ function assignDefense(t) {
   for (let i = 1; i < opp.length && free.length; i++) { const m = take(closest(free, opp[i])); m.role = 'mark'; m.markTarget = opp[i]; }
 }
 let chasers = [null, null];
-const CLOCK_RATE = 45;     // minutos de partido por cada minuto real (cada tiempo dura 1 minuto)
+const CLOCK_RATE = 22.5;   // minutos de partido por cada minuto real (90' en 4 minutos)
 function showBanner(title, sub, again) {
   document.getElementById('banner-title').textContent = title;
   document.getElementById('banner-sub').textContent = sub || '';
@@ -1048,12 +1045,27 @@ function step(dt) {
       const amount = sprint ? 1 : Math.min(1, m / 0.6);
       const sp = (sprint ? 10.2 : 7.2) * amount;
       if (m > 0.05) { tvx = ix / m * sp; tvz = iz / m * sp; }
-      // si te pasan la pelota y no tocás las flechas, tu jugador va solo a cortar la línea del pase
-      if (m < 0.2 && !ball.owner && ball.passTo === p) {
+      // pase hacia vos: mientras la pelota viaja, tu jugador va al punto donde se cruza con ella.
+      // Sin flechas va solo; con flechas, tu dirección pesa un 10% (podés acomodarlo, no sacarlo de la jugada)
+      if (!ball.owner && ball.passTo === p) {
         const bs = Math.hypot(ball.vx, ball.vz) || 1, ux = ball.vx / bs, uz = ball.vz / bs;
-        const tp = Math.max(0, (p.x - ball.x) * ux + (p.z - ball.z) * uz);
-        const dx = ball.x + ux * tp - p.x, dz = ball.z + uz * tp - p.z, d = Math.hypot(dx, dz);
-        if (d > 0.15) { const s2 = Math.min(10.2, d * 6); tvx = dx / d * s2; tvz = dz / d * s2; }
+        // intercepción: el primer punto del recorrido al que llega antes que la pelota (que va frenando)
+        const vmax = 10.2 * SPEED;
+        let tp = bs * 0.95;
+        for (let sx = 0.5; sx < bs * 0.95; sx += 0.5) {
+          const tb = -Math.log(1 - sx / bs);
+          if (Math.hypot(ball.x + ux * sx - p.x, ball.z + uz * sx - p.z) / vmax <= tb) { tp = sx; break; }
+        }
+        const ax = ball.x + ux * tp - p.x, az = ball.z + uz * tp - p.z, ad = Math.hypot(ax, az);
+        let avx = 0, avz = 0;
+        if (ad > 0.15) { const s2 = Math.min(10.2, ad * 6); avx = ax / ad * s2; avz = az / ad * s2; }
+        const w = m < 0.2 ? 1 : 0.9;
+        tvx = avx * w + tvx * (1 - w); tvz = avz * w + tvz * (1 - w);
+      }
+      // pelota suelta (no es un pase para vos): si no tocás las flechas y sos el más cercano, vas a buscarla
+      if (m < 0.2 && !ball.owner && ball.passTo !== p && chasers[p.team] === p && !state.setPiece) {
+        const tx = ball.x + ball.vx * 0.25, tz = ball.z + ball.vz * 0.25, dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
+        if (d > 0.3) { tvx = dx / d * 10.2; tvz = dz / d * 10.2; }
       }
       // gambeta: quiebre rápido al cambiar de dirección de golpe con la pelota
       if (ball.owner === p && m > 0.5) {

@@ -29,7 +29,7 @@ Shift, Espacio/J y K siguen funcionando como alternativa.
 
 ## Reglas y mecánicas incluidas
 
-- Partido de 2 minutos (el reloj marca 90'), marcador arriba.
+- Partido de 4 minutos (el reloj marca 90'), marcador arriba.
 - Comba al patear de costado (palo según hacia dónde mirás; flecha arriba/abajo justo después de patear cambia el palo).
 - Arquero con IA: achica, sale a los pies, atajada en dos tiempos, estirada, se adelanta cuando la jugada está en campo rival, regla de los 6 segundos con tu arquero.
 - Pelota parada: saque del medio (solo pase), saque de arco, córner y saque de banda.
