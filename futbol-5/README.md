@@ -18,6 +18,8 @@ Abrí `index.html` en el navegador (necesita internet para cargar Three.js desde
 
 Shift, Espacio/J y K siguen funcionando como alternativa.
 
+**Gambeta:** con la pelota, un cambio brusco de dirección (más de 70°) hace un quiebre: giro instantáneo con impulso y los rivales cercanos quedan a contrapié medio segundo.
+
 **Celular:** joystick a la izquierda (al borde = sprint, doble toque = cambiar de jugador) y botones Pase y Tiro a la derecha.
 
 ## Reglas y mecánicas incluidas

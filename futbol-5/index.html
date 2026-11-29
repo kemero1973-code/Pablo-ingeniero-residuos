@@ -272,7 +272,7 @@ for (let t = 0; t < 2; t++) BASES.forEach((b, i) => {
     x: 0, z: 0, vx: 0, vz: 0, fx: DIR[t], fz: 0,
     cd: 0, stun: 0, slide: 0, slideCd: 0, aiT: rand(0.3, 0.8), aiZ: rand(-2, 2),
     aim: b.gk ? 0.3 : (b.u > -5 ? 0.8 : 0.45),   // puntería 0..1 (después la define el armado)
-    recvT: 0, recvX: 0, recvZ: 0, hold: 0, poke: 0, jumpT: 0, jumpY: 0, rush: false, setT: false, setX: 0, setZ: 0, role: null, coverV: 0, markTarget: null, dive: 0, diveX: 0, diveZ: 0, windup: 0, wc: 0, wz: 0,
+    recvT: 0, recvX: 0, recvZ: 0, hold: 0, poke: 0, cutCd: 0, wrongT: 0, jumpT: 0, jumpY: 0, rush: false, setT: false, setX: 0, setZ: 0, role: null, coverV: 0, markTarget: null, dive: 0, diveX: 0, diveZ: 0, windup: 0, wc: 0, wz: 0,
   });
 });
 let human = players[3];
@@ -287,7 +287,7 @@ function setHuman(p, allowGK) {
 human.bodyMat.color.setHex(COLORS[0].human);
 
 const state = { manualT: 0, gkHold: 0, clock: 0, half: 1, pause: 0, over: false, setPiece: null, support: [null, null], goalTimer: 0, out: 0, restart: null, score: [0, 0], charging: false, charge: 0, passing: false };
-const TIME_SCALE = 0.8;   // velocidad general del juego (1 = original)
+const TIME_SCALE = 0.64;   // velocidad general del juego (1 = original)
 const CARRY = 0.88;       // con la pelota se corre un 12% más lento, para que el defensor pueda alcanzar
 const SPEED = 0.8;        // multiplicador general de velocidad de los jugadores
 const RUN_AT = 0.85;      // joystick: desde el 85% del recorrido se corre a fondo
@@ -308,7 +308,7 @@ function kickoff(team) {
   }
   state.setPiece = null;
   const taker = players.find(p => p.team === team && p.idx === 3);
-  taker.x = -DIR[team] * (DRIBBLE + 0.05); taker.z = 0;
+  taker.x = DIR[team] * (DRIBBLE + 0.05); taker.z = 0; taker.fx = -DIR[team]; taker.fz = 0;   // mira hacia su campo, para tocarla atrás
   const mate = players.find(p => p.team === team && p.idx === 4);
   mate.x = -DIR[team] * 1.5; mate.z = 4;
   Object.assign(ball, { x: 0, y: BR, z: 0, vx: 0, vy: 0, vz: 0, owner: taker, inGoal: false, last: taker });
@@ -528,6 +528,15 @@ function pass(p, lob) {
     if (p.gk) s += d * 0.03;
     if (s > bestS) { bestS = s; best = m; }
   }
+  // pase corto: siempre a alguien. El más cercano dentro de ~70° de donde mirás; si no hay nadie ahí, el más cercano
+  if (!lob && !p.gk) {
+    const cands = mates.filter(m => !m.gk), cone = cands.filter(m => look(m).dot > 0.34);
+    let top = -1e9;
+    for (const m of (cone.length ? cone : cands)) {
+      const L = look(m), sc = L.dot * 0.8 - L.d * 0.06 + (m.role === 'support' ? 0.1 : 0);
+      if (sc > top) { top = sc; best = m; }
+    }
+  }
   // al arquero: si lo mirás de frente y no hay otro compañero en esa dirección
   const gk = mates.find(m => m.gk);
   if (gk && !p.gk && look(gk).dot > 0.85 && !mates.some(m => !m.gk && look(m).dot > 0.7)) best = gk;
@@ -624,6 +633,14 @@ function startPoke(p) {
   p.poke = clamp((n - 1.1) / 9, 0.12, 0.45); p.slideCd = 0.5;   // desde más lejos, paso más largo
 }
 
+// quiebre: gira al instante con un pequeño impulso; los rivales cercanos quedan a contrapié
+function doCut(p, dx, dz) {
+  const sp = Math.max(Math.hypot(p.vx, p.vz), 4) * 1.1;
+  p.vx = dx * sp; p.vz = dz * sp; p.fx = dx; p.fz = dz;
+  p.cutCd = 0.7;
+  for (const q of players) if (q.team !== p.team && Math.hypot(q.x - p.x, q.z - p.z) < 2.5) q.wrongT = 0.5;
+}
+
 function startSlide(p) {
   if (p.slideCd > 0 || p.stun > 0) return;
   p.slide = 0.32; p.slideCd = 1.0;
@@ -673,7 +690,13 @@ function aiTarget(p, dt, chaser) {
     const gx = d * WX, dist = Math.hypot(gx - p.x, p.z);
     let tz = p.aiZ;
     const [opp, od] = nearestOpp(p);
-    if (opp && od < 3.2 && (opp.x - p.x) * d > -0.5) tz = p.z + (p.z > opp.z ? 5 : -5);
+    if (opp && od < 3.2 && (opp.x - p.x) * d > -0.5) {
+      tz = p.z + (p.z > opp.z ? 5 : -5);
+      if (p.cutCd <= 0 && od < 2.2 && Math.random() < dt * 3) {
+        const side = p.z > opp.z ? 1 : -1, n = Math.hypot(0.5, 1);
+        doCut(p, d * 0.5 / n, side / n);
+      }
+    }
     if (dist < 13 && Math.abs(p.z) < 9 && p.aiT <= 0) {
       // se frena un instante antes de patear: da tiempo a leer el tiro
       p.windup = 0.4; p.wc = rand(0.35, 1); p.wz = rand(-(GW - 0.7), GW - 0.7);
@@ -997,7 +1020,7 @@ function step(dt) {
   if (play && hit('KeyQ', 'Switch') && ball.owner !== human) switchPlayer();
 
   for (const p of players) {
-    p.cd -= dt; p.stun -= dt; p.jumpT -= dt; p.kickT -= dt; p.slideCd -= dt; p.recvT -= dt; p.hold -= dt;
+    p.cd -= dt; p.stun -= dt; p.jumpT -= dt; p.kickT -= dt; p.cutCd -= dt; p.wrongT -= dt; p.slideCd -= dt; p.recvT -= dt; p.hold -= dt;
     let tvx = 0, tvz = 0;
     if (p === human) {
       // moverse: solo flechas (A, S y D son sprint, pase y tiro)
@@ -1027,6 +1050,18 @@ function step(dt) {
       const amount = sprint ? 1 : Math.min(1, m / 0.6);
       const sp = (sprint ? 10.2 : 7.2) * amount;
       if (m > 0.05) { tvx = ix / m * sp; tvz = iz / m * sp; }
+      // si te pasan la pelota y no tocás las flechas, tu jugador va solo a cortar la línea del pase
+      if (m < 0.2 && !ball.owner && ball.passTo === p) {
+        const bs = Math.hypot(ball.vx, ball.vz) || 1, ux = ball.vx / bs, uz = ball.vz / bs;
+        const tp = Math.max(0, (p.x - ball.x) * ux + (p.z - ball.z) * uz);
+        const dx = ball.x + ux * tp - p.x, dz = ball.z + uz * tp - p.z, d = Math.hypot(dx, dz);
+        if (d > 0.15) { const s2 = Math.min(10.2, d * 6); tvx = dx / d * s2; tvz = dz / d * s2; }
+      }
+      // gambeta: quiebre rápido al cambiar de dirección de golpe con la pelota
+      if (ball.owner === p && p.cutCd <= 0 && m > 0.5) {
+        const v0 = Math.hypot(p.vx, p.vz);
+        if (v0 > 2 && (p.vx * ix + p.vz * iz) / (v0 * m) < 0.34) doCut(p, ix / m, iz / m);
+      }
       // si el arquero rival tiene la pelota en la mano y estás en su área, salís caminando
       const oppGK = ball.owner && ball.owner.gk && !ball.gkFeet && ball.owner.team !== p.team;
       if (oppGK && p.x * DIR[p.team] > GK_BOX && Math.abs(p.z) < 10) { tvx = -DIR[p.team] * 7.2; tvz = 0; }
@@ -1118,7 +1153,7 @@ function step(dt) {
       p.vx = tvx; p.vz = tvz;
       if (p.slide <= 0) p.stun = 0.3;
     } else {
-      const k = Math.min(1, dt * (p.stun > 0 ? 4 : 9));
+      const k = Math.min(1, dt * (p.stun > 0 ? 4 : p.wrongT > 0 ? 1.5 : 9));   // a contrapié: sigue de largo
       p.vx += (tvx - p.vx) * k; p.vz += (tvz - p.vz) * k;
     }
     // orientación: hacia donde se mueve
@@ -1163,7 +1198,7 @@ function step(dt) {
     ball.vx = (ball.x - px) / dt; ball.vz = (ball.z - pz) / dt;
     // robo
     for (const p of players) {
-      if ((o.gk && !ball.gkFeet) || state.setPiece || p.team === o.team || p.stun > 0 || p.cd > 0) continue;   // al arquero con la pelota no se le puede sacar
+      if ((o.gk && !ball.gkFeet) || state.setPiece || p.team === o.team || p.stun > 0 || p.cd > 0 || p.wrongT > 0) continue;   // al arquero con la pelota no se le puede sacar
       const d = Math.hypot(ball.x - p.x, ball.z - p.z);
       if (p.poke > 0 && d < PR + BR + 0.35) {
         // quite limpio: a veces sale y a veces no; el rival no cae, solo tarda en reaccionar
@@ -1211,7 +1246,7 @@ function step(dt) {
       const dx = ball.x - p.x, dz = ball.z - p.z, d = Math.hypot(dx, dz);
       const farShot = ball.shotDist > 14;
       const hands = p.gk && inBox(p);
-      const reach = hands ? PR + BR + (p.dive > 0 ? 0.6 : 0.3) : PR + BR + 0.3 + (ball.passTo === p ? 0.5 : 0);   // el destinatario del pase la controla con más alcance
+      const reach = hands ? PR + BR + (p.dive > 0 ? 0.6 : 0.3) : PR + BR + 0.3 + (ball.passTo === p ? 0.8 : 0);   // el destinatario del pase la controla con más alcance
       const rel = Math.hypot(ball.vx - p.vx, ball.vz - p.vz);
       // arquero: saltando llega al travesaño; solo un remate muy fuerte y de cerca lo supera por arriba
       const rocket = Math.hypot(ball.vx, ball.vz) > 28 && ball.shotDist < 12;
