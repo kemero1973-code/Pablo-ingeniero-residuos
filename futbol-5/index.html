@@ -1195,6 +1195,11 @@ function step(dt) {
     ball.vy -= G * dt;
     ball.shotT = (ball.shotT || 0) + dt;
     if (ball.ct > 0) { ball.ct -= dt; ball.vx += ball.cx * dt; ball.vz += ball.cz * dt; }   // comba
+    ball.x += ball.vx * dt; ball.y += ball.vy * dt; ball.z += ball.vz * dt;
+    if (ball.y < BR) {
+      ball.y = BR;
+      ball.vy = ball.vy < -1.5 ? -ball.vy * 0.55 : 0;
+    }
     const onGround = ball.y <= BR + 0.01;
     const f = Math.exp(-(onGround ? 1.0 : 0.08) * dt);
     ball.vx *= f; ball.vz *= f;
