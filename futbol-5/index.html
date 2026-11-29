@@ -272,7 +272,7 @@ for (let t = 0; t < 2; t++) BASES.forEach((b, i) => {
     x: 0, z: 0, vx: 0, vz: 0, fx: DIR[t], fz: 0,
     cd: 0, stun: 0, slide: 0, slideCd: 0, aiT: rand(0.3, 0.8), aiZ: rand(-2, 2),
     aim: b.gk ? 0.3 : (b.u > -5 ? 0.8 : 0.45),   // puntería 0..1 (después la define el armado)
-    recvT: 0, recvX: 0, recvZ: 0, hold: 0, poke: 0, cutCd: 0, wrongT: 0, jumpT: 0, jumpY: 0, rush: false, setT: false, setX: 0, setZ: 0, role: null, coverV: 0, markTarget: null, dive: 0, diveX: 0, diveZ: 0, windup: 0, wc: 0, wz: 0,
+    recvT: 0, recvX: 0, recvZ: 0, hold: 0, poke: 0, cutCd: 0, cutT: 0, stopT: 0, stopCd: 0, wrongT: 0, jumpT: 0, jumpY: 0, rush: false, setT: false, setX: 0, setZ: 0, role: null, coverV: 0, markTarget: null, dive: 0, diveX: 0, diveZ: 0, windup: 0, wc: 0, wz: 0,
   });
 });
 let human = players[3];
@@ -529,13 +529,8 @@ function pass(p, lob) {
     if (s > bestS) { bestS = s; best = m; }
   }
   // pase corto: siempre a alguien. El más cercano dentro de ~70° de donde mirás; si no hay nadie ahí, el más cercano
-  if (!lob && !p.gk) {
-    const cands = mates.filter(m => !m.gk), cone = cands.filter(m => look(m).dot > 0.34);
-    let top = -1e9;
-    for (const m of (cone.length ? cone : cands)) {
-      const L = look(m), sc = L.dot * 0.8 - L.d * 0.06 + (m.role === 'support' ? 0.1 : 0);
-      if (sc > top) { top = sc; best = m; }
-    }
+  if (!p.gk) {
+    best = pickMate(p) || best;
   }
   // al arquero: si lo mirás de frente y no hay otro compañero en esa dirección
   const gk = mates.find(m => m.gk);
@@ -573,29 +568,38 @@ function pass(p, lob) {
     ball.vx = dx / d * v0; ball.vz = dz / d * v0; ball.vy = 0;
     best.recvT = 1.5; best.recvX = tx; best.recvZ = tz;
     ball.passTo = best;   // destinatario: la controla con un poco más de alcance (la pelota va recta)
-    if (p.team === 0) ball.steer = { t: 0.15, base: Math.atan2(ball.vz, ball.vx) };   // ventana breve para marcar la diagonal
+    if (p.team === 0) markSteer(p);   // ventana breve para marcar la diagonal
   }
   if (p.team === 0) setHuman(best, true);
 }
 
 // Pase, sostenido: filtrado. Raso al espacio, delante del compañero que más avanza
-function passThrough(p) {
-  const d = DIR[p.team];
-  let best = null, bestS = -1e9;
-  for (const m of players) {
-    if (m.team !== p.team || m === p || m.gk) continue;
-    const dx = m.x - p.x, dz = m.z - p.z, dd = Math.hypot(dx, dz) || 1;
-    const s = (dx * p.fx + dz * p.fz) / dd + (m.x - p.x) * d * 0.05 - dd * 0.01;
-    if (s > bestS) { bestS = s; best = m; }
+// elige al compañero más cercano a la dirección hacia donde mira (primero el ángulo, después la distancia)
+function pickMate(p) {
+  const cands = players.filter(m => m.team === p.team && m !== p && !m.gk);
+  const look = m => { const dx = m.x - p.x, dz = m.z - p.z, d = Math.hypot(dx, dz) || 1; return { dot: (dx * p.fx + dz * p.fz) / d, d }; };
+  const cone = cands.filter(m => look(m).dot > 0.34);
+  let best = null, top = -1e9;
+  for (const m of (cone.length ? cone : cands)) {
+    const L = look(m), sc = L.dot * 1.5 - L.d * 0.02;
+    if (sc > top) { top = sc; best = m; }
   }
+  return best;
+}
+// Pase, sostenido: filtrado. Al mismo compañero que el pase corto, unos 3 m por delante de él
+function passThrough(p) {
+  const d = DIR[p.team], best = pickMate(p);
   if (!best) return pass(p, false);
-  const tx = clamp(best.x + d * 5, -(HL - 1), HL - 1), tz = clamp(best.z * 0.8 + best.vz * 0.3, -(HW - 1.5), HW - 1.5);
-  const dist = Math.hypot(tx - p.x, tz - p.z) || 1;
-  const h = clamp(10 + dist * 0.7, 12, 24);
+  let ax = best.vx, az = best.vz; const n0 = Math.hypot(ax, az);
+  if (n0 < 1) { ax = d; az = 0; } else { ax /= n0; az /= n0; }
+  const tx = clamp(best.x + ax * 3, -(HL - 1), HL - 1), tz = clamp(best.z + az * 3, -(HW - 1.5), HW - 1.5);
+  const dist = Math.hypot(tx - ball.x, tz - ball.z) || 1;
+  const h = clamp(PASS_ARRIVE + dist, 10, 24);
   release(p);
-  ball.vx = (tx - p.x) / dist * h; ball.vz = (tz - p.z) / dist * h; ball.vy = 0;
+  ball.vx = (tx - ball.x) / dist * h; ball.vz = (tz - ball.z) / dist * h; ball.vy = 0;
   best.recvT = 1.8; best.recvX = tx; best.recvZ = tz;
-  if (p.team === 0) setHuman(best);
+  ball.passTo = best;
+  if (p.team === 0) { setHuman(best); markSteer(p); }
 }
 
 // cambio de jugador: 1) el más cercano al rival con la pelota; 2) si ya sos vos, el que está adelante para cortarle el avance
@@ -634,11 +638,23 @@ function startPoke(p) {
 }
 
 // quiebre: gira al instante con un pequeño impulso; los rivales cercanos quedan a contrapié
-function doCut(p, dx, dz) {
+// amague (feint): los rivales se tiran para el lado falso y quedan más tiempo a contrapié
+function doCut(p, dx, dz, feint) {
   const sp = Math.max(Math.hypot(p.vx, p.vz), 4) * 1.1;
+  const fakeX = p.fx, fakeZ = p.fz;
   p.vx = dx * sp; p.vz = dz * sp; p.fx = dx; p.fz = dz;
-  p.cutCd = 0.7;
-  for (const q of players) if (q.team !== p.team && Math.hypot(q.x - p.x, q.z - p.z) < 2.5) q.wrongT = 0.5;
+  p.cutCd = 0.7; p.cutT = feint ? 0 : 0.3;     // ventana para el amague y para el caño
+  for (const q of players) {
+    if (q.team === p.team || Math.hypot(q.x - p.x, q.z - p.z) > (feint ? 3 : 2.5)) continue;
+    q.wrongT = feint ? 0.75 : 0.5;
+    if (feint) { q.vx += fakeX * 3; q.vz += fakeZ * 3; }
+  }
+}
+
+// ventana breve para corregir el pase: guarda hacia dónde venía el jugador, así seguir apretando lo mismo no lo desvía
+function markSteer(p) {
+  const v = Math.hypot(p.vx, p.vz);
+  ball.steer = { t: 0.15, base: Math.atan2(ball.vz, ball.vx), mx: v > 1 ? p.vx / v : p.fx, mz: v > 1 ? p.vz / v : p.fz };
 }
 
 function startSlide(p) {
@@ -1020,7 +1036,7 @@ function step(dt) {
   if (play && hit('KeyQ', 'Switch') && ball.owner !== human) switchPlayer();
 
   for (const p of players) {
-    p.cd -= dt; p.stun -= dt; p.jumpT -= dt; p.kickT -= dt; p.cutCd -= dt; p.wrongT -= dt; p.slideCd -= dt; p.recvT -= dt; p.hold -= dt;
+    p.cd -= dt; p.stun -= dt; p.jumpT -= dt; p.kickT -= dt; p.cutCd -= dt; p.cutT -= dt; p.stopT -= dt; p.stopCd -= dt; p.wrongT -= dt; p.slideCd -= dt; p.recvT -= dt; p.hold -= dt;
     let tvx = 0, tvz = 0;
     if (p === human) {
       // moverse: solo flechas (A, S y D son sprint, pase y tiro)
@@ -1031,7 +1047,7 @@ function step(dt) {
       const st = ball.steer;
       if (st && st.t > 0 && !ball.owner) {
         st.t -= dt;
-        if (m > 0.5) {
+        if (m > 0.5 && (ix * st.mx + iz * st.mz) / m < 0.82) {   // solo si marcás una dirección nueva
           let da = Math.atan2(iz, ix) - st.base;
           while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
           const a = st.base + clamp(da, -0.44, 0.44), v = Math.hypot(ball.vx, ball.vz);
@@ -1058,9 +1074,29 @@ function step(dt) {
         if (d > 0.15) { const s2 = Math.min(10.2, d * 6); tvx = dx / d * s2; tvz = dz / d * s2; }
       }
       // gambeta: quiebre rápido al cambiar de dirección de golpe con la pelota
-      if (ball.owner === p && p.cutCd <= 0 && m > 0.5) {
+      if (ball.owner === p && m > 0.5) {
         const v0 = Math.hypot(p.vx, p.vz);
-        if (v0 > 2 && (p.vx * ix + p.vz * iz) / (v0 * m) < 0.34) doCut(p, ix / m, iz / m);
+        if (v0 > 2 && (p.vx * ix + p.vz * iz) / (v0 * m) < 0.34) {
+          if (p.cutT > 0) doCut(p, ix / m, iz / m, true);        // amague: quebrar y volver enseguida
+          else if (p.cutCd <= 0) doCut(p, ix / m, iz / m, false);
+        }
+      }
+      // frenar pisando la pelota: soltar la dirección yendo rápido
+      p.noIn = m < 0.1 ? (p.noIn || 0) + dt : 0;   // el instante entre soltar una flecha y apretar otra no cuenta
+      if (ball.owner === p && p.noIn > 0.06 && p.stopCd <= 0 && Math.hypot(p.vx, p.vz) > 3) {
+        p.stopT = 0.25; p.stopCd = 0.8;
+        for (const q of players) if (q.team !== p.team && Math.hypot(q.x - p.x, q.z - p.z) < 2.5 && Math.hypot(q.vx, q.vz) > 3) q.wrongT = 0.4;
+      }
+      // pelota larga: doble toque de sprint (o del joystick) con la pelota
+      // (soltar sprint y volver a apretarlo rápido, aunque vengas corriendo con sprint)
+      state.sprintUp = (state.sprintUp === undefined ? 9 : state.sprintUp) + dt / TIME_SCALE;
+      if (up('KeyA', 'ShiftLeft', 'ShiftRight')) state.sprintUp = 0;
+      let knock = ball.owner === p && hit('Switch');
+      if (hit('KeyA', 'ShiftLeft', 'ShiftRight') && state.sprintUp < 0.25 && ball.owner === p) knock = true;
+      if (knock && Math.hypot(p.vx, p.vz) > 3 && !state.setPiece) {
+        const v = Math.hypot(p.vx, p.vz);
+        release(p); p.cd = 0.4;
+        ball.vx = p.fx * (v + 3); ball.vz = p.fz * (v + 3); ball.vy = 0.4;   // queda unos metros adelante
       }
       // si el arquero rival tiene la pelota en la mano y estás en su área, salís caminando
       const oppGK = ball.owner && ball.owner.gk && !ball.gkFeet && ball.owner.team !== p.team;
@@ -1153,7 +1189,7 @@ function step(dt) {
       p.vx = tvx; p.vz = tvz;
       if (p.slide <= 0) p.stun = 0.3;
     } else {
-      const k = Math.min(1, dt * (p.stun > 0 ? 4 : p.wrongT > 0 ? 1.5 : 9));   // a contrapié: sigue de largo
+      const k = Math.min(1, dt * (p.stopT > 0 ? 25 : p.stun > 0 ? 4 : p.wrongT > 0 ? 1.5 : 9));   // frena en seco / a contrapié sigue de largo   // a contrapié: sigue de largo
       p.vx += (tvx - p.vx) * k; p.vz += (tvz - p.vz) * k;
     }
     // orientación: hacia donde se mueve
@@ -1177,8 +1213,8 @@ function step(dt) {
     if (d < 2 * PR && d > 1e-6) {
       const push = (2 * PR - d) / 2, nx = dx / d, nz = dz / d;
       a.x -= nx * push; a.z -= nz * push; b.x += nx * push; b.z += nz * push;
-      if (a.slide > 0 && a.team !== b.team && !(b.gk && ball.owner === b)) b.stun = Math.max(b.stun, 0.5);
-      if (b.slide > 0 && a.team !== b.team && !(a.gk && ball.owner === a)) a.stun = Math.max(a.stun, 0.5);
+      if (a.slide > 0 && a.team !== b.team && !(b.gk && ball.owner === b) && !(b.cutT > 0)) b.stun = Math.max(b.stun, 0.5);
+      if (b.slide > 0 && a.team !== b.team && !(a.gk && ball.owner === a) && !(a.cutT > 0)) a.stun = Math.max(a.stun, 0.5);
     }
   }
   for (const p of players) {
@@ -1200,6 +1236,8 @@ function step(dt) {
     for (const p of players) {
       if ((o.gk && !ball.gkFeet) || state.setPiece || p.team === o.team || p.stun > 0 || p.cd > 0 || p.wrongT > 0) continue;   // al arquero con la pelota no se le puede sacar
       const d = Math.hypot(ball.x - p.x, ball.z - p.z);
+      // caño: si quebrás justo cuando se tira a barrer o a quitar, la pelota le pasa entre las piernas
+      if (o.cutT > 0 && (p.slide > 0 || p.poke > 0) && d < PR + BR + 0.6) { p.poke = 0; p.wrongT = 0.7; if (p.slide > 0) p.stun = 0.6; continue; }
       if (p.poke > 0 && d < PR + BR + 0.35) {
         // quite limpio: a veces sale y a veces no; el rival no cae, solo tarda en reaccionar
         p.poke = 0;
@@ -1246,7 +1284,7 @@ function step(dt) {
       const dx = ball.x - p.x, dz = ball.z - p.z, d = Math.hypot(dx, dz);
       const farShot = ball.shotDist > 14;
       const hands = p.gk && inBox(p);
-      const reach = hands ? PR + BR + (p.dive > 0 ? 0.6 : 0.3) : PR + BR + 0.3 + (ball.passTo === p ? 0.8 : 0);   // el destinatario del pase la controla con más alcance
+      const reach = hands ? PR + BR + (p.dive > 0 ? 0.6 : 0.3) : PR + BR + 0.3;   // el destinatario del pase la controla con más alcance
       const rel = Math.hypot(ball.vx - p.vx, ball.vz - p.vz);
       // arquero: saltando llega al travesaño; solo un remate muy fuerte y de cerca lo supera por arriba
       const rocket = Math.hypot(ball.vx, ball.vz) > 28 && ball.shotDist < 12;

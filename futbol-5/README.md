@@ -18,7 +18,12 @@ Abrí `index.html` en el navegador (necesita internet para cargar Three.js desde
 
 Shift, Espacio/J y K siguen funcionando como alternativa.
 
-**Gambeta:** con la pelota, un cambio brusco de dirección (más de 70°) hace un quiebre: giro instantáneo con impulso y los rivales cercanos quedan a contrapié medio segundo.
+**Gambeta** (con la pelota):
+- **Quiebre:** cambio brusco de dirección (más de 70°). Los rivales cercanos quedan a contrapié.
+- **Amague:** quebrar y volver enseguida (menos de 0,3 s). El rival se tira para el lado falso.
+- **Frenar pisando la pelota:** soltar la dirección yendo rápido.
+- **Pelota larga:** soltar y volver a apretar A rápido (o doble toque del joystick). La pelota queda suelta unos metros adelante.
+- **Caño:** quebrar justo cuando un rival se tira a barrer o a quitar.
 
 **Celular:** joystick a la izquierda (al borde = sprint, doble toque = cambiar de jugador) y botones Pase y Tiro a la derecha.
 
