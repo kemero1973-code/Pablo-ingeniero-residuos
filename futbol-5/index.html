@@ -1450,7 +1450,20 @@ function setupModel(gltf) {
     p.anim = { mixer, actions, holder, cur: null, key: '' };
   }
 }
-if (THREE.GLTFLoader && THREE.SkeletonUtils) new THREE.GLTFLoader().load('jugador.glb', setupModel, undefined, () => {});
+// carga jugador.glb; si no está, jugador.glb.txt (el mismo archivo en base64, para donde no se pueden publicar .glb)
+async function loadModel() {
+  if (!THREE.GLTFLoader || !THREE.SkeletonUtils) return;
+  let buf = null;
+  try { const r = await fetch('jugador.glb'); if (r.ok) buf = await r.arrayBuffer(); } catch (e) {}
+  if (!buf) {
+    try {
+      const r = await fetch('jugador.glb.txt');
+      if (r.ok) { const bin = atob((await r.text()).trim()), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); buf = u.buffer; }
+    } catch (e) {}
+  }
+  if (buf) new THREE.GLTFLoader().parse(buf, '', setupModel, () => {});
+}
+loadModel();
 // elige la animación según lo que hace el jugador
 function playAnim(p, name, { once = false, dur = 0, freeze = -1, speed = 1 } = {}, key = name) {
   const A = p.anim, act = A.actions[name];
