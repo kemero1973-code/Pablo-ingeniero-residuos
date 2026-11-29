@@ -980,6 +980,12 @@ function step(dt) {
     state.gkHold += dt / TIME_SCALE;
     if (state.gkHold >= 6) { state.charging = false; pass(human, true); }
   } else state.gkHold = 0;
+  // pelota parada tuya: si no sacás en 4 segundos, sale sola (así el juego nunca queda esperando)
+  const spw = state.setPiece;
+  if (play && spw && spw.taker === human && ball.owner === human && spw.type !== 'goalkick') {
+    spw.wait = (spw.wait || 0) + dt / TIME_SCALE;
+    if (spw.wait > 4) { state.charging = false; pass(human, spw.type === 'corner'); }
+  }
   // cuando el arquero ya sacó, el control vuelve a un jugador de campo
   if (play && human.gk && ball.owner !== human) setHuman(chasers[0]);
   // cambio automático de jugador cuando el rojo no tiene la pelota
@@ -1047,6 +1053,7 @@ function step(dt) {
         }
         // saque de banda y saque del medio: solo se puede pasar (no patear al arco ni salir jugando)
         const throwIn = state.setPiece && (state.setPiece.type === 'throwin' || state.setPiece.type === 'kickoff') && state.setPiece.taker === p;
+        if (has && gShot.owned && throwIn && (es === 'tap' || es === 'double')) pass(p, es === 'double');   // en el saque, Tiro también saca (con un pase)
         if (has && gShot.owned && !throwIn) {   // en el saque de banda no se puede patear
           if (es === 'tap') shootPlaced(p);
           else if (es === 'double') shootChip(p);
