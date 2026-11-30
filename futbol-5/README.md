@@ -10,6 +10,13 @@ Abrí `index.html` desde un servidor web (por ejemplo `python3 -m http.server` d
 
 `exportar-modelo.html` es la herramienta que arma el GLB: carga los FBX con FBXLoader (three 0.160), fija la cadera en el lugar, iguala los nombres de los huesos y exporta con GLTFExporter. Espera los FBX en `futbol/Futbol/` y three en `./three.module.js` y `./jsm/`, servidos por un servidor web local.
 
+## Penal y tiro libre
+
+- Toda falta dentro del área es penal. El pateador no se mueve: con las flechas elegís a dónde va (izquierda, centro o derecha; arriba o abajo) y una marca amarilla, que solo ves vos, lo muestra en el arco. D tocado = colocado; D mantenido = fuerte (más difícil de atajar, más riesgo de irse afuera). Toma carrera y patea.
+- Penal en contra: manejás al arquero. Con ← → elegís para dónde se tira cuando patee el rival (↑ o ↓: se queda en el medio).
+- Tiro libre: el pateador arranca unos pasos atrás y toma carrera; con las flechas apuntás, D tira (toque o mantener) y S pasa. Cerca del arco la cámara se pone atrás de la pelota.
+- Lateral: los rivales quedan a 4,5 m. Arquero: un cabezazo de un compañero se puede agarrar con las manos; un pase con el pie, no.
+
 ## Laboratorio
 
 El botón **Lab** (arriba a la derecha) abre un panel para evaluar animaciones sin jugar:
