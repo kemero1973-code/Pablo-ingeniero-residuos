@@ -652,6 +652,39 @@ function doCut(p, dx, dz, feint) {
   }
 }
 
+// ---------- Cabezazo ----------
+// Se habilita solo si la pelota está a la altura de la cabeza y al alcance; si no se aprieta nada, la pelota sigue de largo.
+const HEAD_MIN = 0.95, HEAD_MAX = 2.4, HEAD_JUMP = 1.7;
+function headable(p) {
+  if (ball.owner || p.gk || p.cd > 0 || p.stun > 0 || p.slide > 0 || p.dive > 0) return false;
+  if (ball.y < HEAD_MIN || ball.y > HEAD_MAX) return false;
+  return Math.hypot(ball.x - p.x, ball.z - p.z) < PR + BR + 0.5;
+}
+// kind: 'shot' (al arco, hacia donde mira), 'pass' (al compañero que mira), 'clear' (despeje)
+function doHeader(p, kind) {
+  const y0 = ball.y, high = y0 > HEAD_JUMP;
+  let dx, dz, sp, vy, mate = null;
+  if (kind === 'shot') {
+    // con Tiro, al arco (un desvío de cabeza), salvo que esté completamente de espaldas; al palo del lado hacia el que mira
+    const ga = goalAngle(p);
+    if (ga.cos > -0.85) { const tz = clamp(p.z * 0.3 + Math.sign(p.fz || 0.01) * 2.5, -(GW - 0.6), GW - 0.6); dx = ga.gx - ball.x; dz = tz - ball.z; }
+    else { dx = p.fx; dz = p.fz; }
+    sp = 15; vy = high ? -2 : 0.3;
+  } else if (kind === 'clear') {
+    dx = DIR[p.team] + p.fx * 0.4; dz = p.fz * 0.4 + rand(-0.5, 0.5); sp = 14; vy = 5;
+  } else {
+    mate = pickMate(p);
+    if (mate) { dx = mate.x - ball.x; dz = mate.z - ball.z; const D = Math.hypot(dx, dz); sp = clamp(6 + D * 0.5, 7, 14); const t = D / sp; vy = clamp((0.5 - y0 + 0.5 * G * t * t) / t, -1, 4.5); }   // un cabezazo no levanta un globo
+    else { dx = p.fx; dz = p.fz; sp = 10; vy = 1; }
+  }
+  const n = Math.hypot(dx, dz) || 1;
+  release(p); ball.y = y0;                     // la pelota sale desde la altura de la cabeza
+  p.kickKind = 'header'; p.headHigh = high;
+  ball.vx = dx / n * sp; ball.vz = dz / n * sp; ball.vy = vy;
+  p.fx = dx / n; p.fz = dz / n;
+  if (mate) { ball.passTo = mate; mate.recvT = 1.5; mate.recvX = mate.x; mate.recvZ = mate.z; if (p.team === 0) setHuman(mate); }
+}
+
 function startSlide(p) {
   if (p.slideCd > 0 || p.stun > 0) return;
   p.slide = 0.32; p.slideCd = 1.0;
@@ -1152,7 +1185,16 @@ function step(dt) {
         // Tiro — sin pelota: barrida (arquero: estirada). Con pelota: toque, doble toque o sostenido
         // si te viene un pase de un compañero, Tiro = pegarle de primera (no barrida)
         const incoming = !ball.owner && ball.last && ball.last.team === p.team && ball.last !== p && (p.recvT > 0 || ball.passTo === p);
-        if (es === 'press' && !gShot.owned) {
+        // pelota en el aire y cerca: Pase o Tiro quedan guardados para cabecear cuando llegue a la cabeza
+        const airborne = !ball.owner && (ball.y > 0.8 || ball.vy > 1.5) && Math.hypot(ball.x - p.x, ball.z - p.z) < 14 && !p.gk;
+        if (airborne && es === 'press' && !gShot.owned) state.headBuf = { kind: 'shot', t: 1.2 };
+        if (airborne && ep === 'press' && !gPass.owned) state.headBuf = { kind: 'pass', t: 1.2 };
+        if (state.headBuf) {
+          state.headBuf.t -= dt;
+          if (headable(p)) { doHeader(p, state.headBuf.kind); state.headBuf = null; state.oneTouch = null; }
+          else if (state.headBuf.t <= 0 || ball.owner) state.headBuf = null;
+        }
+        if (es === 'press' && !gShot.owned && !airborne) {
           if (incoming && !p.gk) state.oneTouch = { kind: 'shot', t: 1.6, type: 'tap', charge: 0 };
           else if (p.gk) startDive(p, ix, iz);
           else if (ball.owner && ball.owner.team !== p.team && Math.hypot(ball.x - p.x, ball.z - p.z) < 3.5) startSlide(p);   // solo si estás marcando a un rival con la pelota
@@ -1188,7 +1230,7 @@ function step(dt) {
         // Pase sin pelota: marcando = intento de quite; si no hay rival con pelota cerca = cambiar de jugador
         const rival = ball.owner && ball.owner.team !== p.team && !(ball.owner.gk && !ball.gkFeet) ? ball.owner : null;   // al arquero no se lo presiona
         const rd = Math.hypot(ball.x - p.x, ball.z - p.z);
-        if (ep === 'press' && !gPass.owned && !p.gk && !incoming) {
+        if (ep === 'press' && !gPass.owned && !p.gk && !incoming && !airborne) {
           if (rival && rd < 8) startPoke(p); else switchPlayer();
         }
         // Pase sostenido marcando: presión. Corre solo hacia el que tiene la pelota e intenta el quite al llegar
@@ -1223,6 +1265,7 @@ function step(dt) {
       }
       const dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz);
       if (d > 0.05) { const s = t.s * Math.min(1, d / 1.2); tvx = dx / d * s; tvz = dz / d * s; }
+      if (headable(p)) { const u = p.x * DIR[p.team]; doHeader(p, u > HL - 12 ? 'shot' : u < -2 ? 'clear' : 'pass'); }
       if (!p.gk && !state.setPiece && ball.owner && ball.owner.team !== p.team && Math.hypot(ball.x - p.x, ball.z - p.z) < 2.6 && Math.random() < dt * 0.8) { if (Math.random() < 0.5) startPoke(p); else startSlide(p); }
     }
     if (ball.owner === p) { tvx *= CARRY; tvz *= CARRY; }
@@ -1493,7 +1536,7 @@ scene.add(humanRing);
 const MODEL_H = 1.56;  // altura del jugador en metros (+20%)
 // tramos útiles de cada animación (cuadros a 30 por segundo)
 const SEG = { kick: [14, 32], pass: [16, 32], slide: [6, 35], fall: [11, 27], rise: [33, 50], diveR: [22, 54], diveL: [22, 57],
-  catch: [4, 25], dropKick: [58, 78], throw: [45, 64] };
+  catch: [4, 25], dropKick: [58, 78], throw: [45, 64], header: [20, 33], headJump: [33, 55] };
 function setupModel(gltf) {
   const base = gltf.scene, clips = {};
   for (const c of gltf.animations) clips[c.name] = c;
@@ -1562,7 +1605,7 @@ function animateModel(p, dt) {
     else playAnim(p, 'rise', { once: true, dur: half }, 'rise');
   } else if (p.kickT > 0) {
     const kind = p.kickKind || 'shot';
-    const name = p.gk ? (kind === 'pass' ? 'throw' : 'dropKick') : (kind === 'pass' ? 'pass' : 'kick');
+    const name = kind === 'header' ? (p.headHigh ? 'headJump' : 'header') : p.gk ? (kind === 'pass' ? 'throw' : 'dropKick') : (kind === 'pass' ? 'pass' : 'kick');
     playAnim(p, name, { once: true, dur: 0.4 }, 'k' + name + p.kickStamp);
   } else if (p.windup > 0 || (p === human && state.charging && ball.owner === p)) playAnim(p, 'kick', { freeze: 0.05 }, 'charge');
   else if (holdsHands) playAnim(p, 'catch', { freeze: 0.68 }, 'hold');

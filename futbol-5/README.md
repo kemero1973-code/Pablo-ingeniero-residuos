@@ -6,7 +6,7 @@ Abrí `index.html` desde un servidor web (por ejemplo `python3 -m http.server` d
 
 ## Modelo 3D
 
-`jugador.glb` tiene el modelo (piezas `Pajaro`, `Pelo`, `Remera`, `Pantalon`, `Medias`, `Botines`) y 14 animaciones de Mixamo: idle, run, kick, pass, slide, fall, rise, gkIdle, sidestep, diveR, diveL, catch, dropKick, throw. Se armó a partir de los FBX de la carpeta `Futbol/` de la rama principal. Los colores de cada pieza los pone el juego.
+`jugador.glb` tiene el modelo (piezas `Pajaro`, `Pelo`, `Remera`, `Pantalon`, `Medias`, `Botines`) y 16 animaciones de Mixamo: idle, run, kick, pass, slide, fall, rise, gkIdle, sidestep, diveR, diveL, catch, dropKick, throw, header, headJump. Se armó a partir de los FBX de la carpeta `Futbol/` de la rama principal. Los colores de cada pieza los pone el juego.
 
 ## Controles
 
@@ -38,6 +38,7 @@ Shift, Espacio/J y K siguen funcionando como alternativa.
 - Arquero con IA: achica, sale a los pies, atajada en dos tiempos, estirada, se adelanta cuando la jugada está en campo rival, regla de los 6 segundos con tu arquero.
 - Pelota parada: saque del medio (solo pase), saque de arco, córner, saque de banda y tiro libre.
 - Falta: barrida de atrás que pega en el jugador (no en la pelota) → tiro libre.
+- Cabezazo: con la pelota a la altura de la cabeza (0,95 a 2,4 m) y al alcance, Tiro cabecea al arco y Pase cabecea a un compañero; apretado antes queda guardado. Sin apretar, la pelota sigue de largo. La IA cabecea al arco atacando y despeja defendiendo.
 - De primera: Pase o Tiro apretado antes de recibir se ejecuta apenas llega la pelota (toque, doble o sostenido).
 - Al cambiar de jugador, el nuevo va solo hacia la pelota medio segundo antes de tomar el control.
 - Equipo ordenado: al atacar uno acompaña y dos cuidan la mitad (y se desmarcan buscando la línea de pase libre); al defender uno presiona, otro marca y otro cubre. Los que están lejos de la jugada solo se reacomodan cuando su lugar cambia de verdad.
