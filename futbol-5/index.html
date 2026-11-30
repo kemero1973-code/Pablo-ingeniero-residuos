@@ -33,6 +33,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); t
 #score .blue { background: var(--blue); }
 #score .goals { padding: 4px 9px; font-size: 14px; min-width: 46px; text-align: center; }
 #clock { background: var(--hud-bg); color: var(--hud-text); border-radius: 6px; padding: 4px 8px; font-size: 13px; display: flex; align-items: center; }
+#loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--bg); color: var(--hud-text); font: 600 18px system-ui, sans-serif; z-index: 5; }
 #banner { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; pointer-events: none; color: var(--hud-text); font: 800 28px system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .06em; text-align: center; }
 #banner .box { background: var(--hud-bg); padding: 16px 26px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
 #banner .sub { font-size: 16px; font-weight: 600; letter-spacing: 0; color: var(--hud-dim); font-variant-numeric: tabular-nums; }
@@ -45,6 +46,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); t
   <div id="score"><span class="team red">ROJO</span><span class="goals" id="goals">0 - 0</span><span class="team blue">AZUL</span></div>
   <div id="clock"><span id="time">00:00</span></div>
 </div>
+<div id="loading"><div class="box"><span>Cargando jugadores…</span></div></div>
 <div id="banner" hidden>
   <div class="box"><span id="banner-title">ENTRETIEMPO</span><span class="sub" id="banner-sub"></span><button id="again" type="button" hidden>Jugar de nuevo</button></div>
 </div>
@@ -978,6 +980,17 @@ function restartPlay() {
     px = clamp(r.x, -(HL - 1), HL - 1); pz = clamp(r.z, -(HW - 1), HW - 1);
     taker = r.victim && r.victim.team === t && !r.victim.gk ? r.victim : mine.slice().sort((a, b) => dist(a, px, pz) - dist(b, px, pz))[0];
     const tx = d * WX - px, tz = -pz, n = Math.hypot(tx, tz) || 1; fx = tx / n; fz = tz / n;
+    // defensores: uno delante de la pelota a 5 m, en la línea hacia su arco (barrera); los demás marcan; todos quietos
+    const ogx = -DIR[ot] * WX, gdx = ogx - px, gdz = -pz, gn = Math.hypot(gdx, gdz) || 1;
+    const wall = theirs.slice().sort((a, b) => dist(a, px + gdx / gn * 5, pz + gdz / gn * 5) - dist(b, px + gdx / gn * 5, pz + gdz / gn * 5))[0];
+    const hold = (q, x, z) => { q.x = q.setX = clamp(x, -(HL - 0.5), HL - 0.5); q.z = q.setZ = clamp(z, -(HW - 0.5), HW - 0.5); q.setT = true; };
+    hold(wall, px + gdx / gn * 5, pz + gdz / gn * 5);
+    const atk = mine.filter(q => q !== taker);
+    theirs.filter(q => q !== wall).forEach((q, i) => {
+      const a = atk[i % atk.length], mx = ogx - a.x, mz = -a.z, mn = Math.hypot(mx, mz) || 1;
+      hold(q, a.x + mx / mn * 1.3, a.z + mz / mn * 1.3);
+    });
+    atk.forEach(q => hold(q, q.x, q.z));
   } else {
     const s = Math.sign(r.z) || 1;
     px = clamp(r.x, -(HL - 1), HL - 1); pz = s * (HW - 0.3);
@@ -991,7 +1004,7 @@ function restartPlay() {
   taker.x = px - fx * DRIBBLE; taker.z = pz - fz * DRIBBLE; taker.fx = fx; taker.fz = fz; taker.setT = false;
   taker.hold = 1.2;
   // los rivales a 3,5 m de la pelota (5 m en un tiro libre)
-  const gap = type === 'freekick' ? 5 : 3.5;
+  const gap = type === 'throwin' ? 3 : 5;   // 5 m acá ≈ los 9 m reglamentarios
   for (const p of players) if (p.team !== t) {
     const dx = p.x - px, dz = p.z - pz, dd = Math.hypot(dx, dz);
     if (dd < gap) { p.x = px + (dx / (dd || 1)) * gap; p.z = pz + (dz / (dd || 1)) * gap; if (p.setT) { p.setX = p.x; p.setZ = p.z; } }
@@ -1082,6 +1095,7 @@ function showBanner(title, sub, again) {
   document.getElementById('banner').hidden = false;
 }
 function step(dt) {
+  if (state.loading) return;   // esperando el modelo de los jugadores
   if (state.over) { for (const k in pressed) delete pressed[k]; for (const k in released) delete released[k]; return; }
   if (state.pause > 0) {
     state.pause -= dt;
@@ -1284,12 +1298,18 @@ function step(dt) {
       if (spc && p.setT && p !== spc.taker) t = { x: p.setX, z: p.setZ, s: 6 };
       if (spc && spc.taker.team !== p.team) {
         const dx = t.x - ball.x, dz = t.z - ball.z, dd = Math.hypot(dx, dz);
-        if (dd < 3.5) { t = { x: ball.x + (dx / (dd || 1)) * 3.5, z: ball.z + (dz / (dd || 1)) * 3.5, s: t.s }; }
+        const gapS = spc.type === 'throwin' ? 3 : 5;
+        if (dd < gapS) { t = { x: ball.x + (dx / (dd || 1)) * gapS, z: ball.z + (dz / (dd || 1)) * gapS, s: t.s }; }
+        if (!p.setT && Math.hypot(p.x - ball.x, p.z - ball.z) < gapS + 0.5) t.s = Math.min(t.s, 3);   // no se tiran sobre la pelota
       }
       const dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz);
       if (d > 0.05) { const s = t.s * Math.min(1, d / 1.2); tvx = dx / d * s; tvz = dz / d * s; }
       if (headable(p)) { const u = p.x * DIR[p.team]; doHeader(p, u > HL - 12 ? 'shot' : u < -2 ? 'clear' : 'pass'); }
-      if (!p.gk && !state.setPiece && ball.owner && ball.owner.team !== p.team && Math.hypot(ball.x - p.x, ball.z - p.z) < 2.6 && Math.random() < dt * 0.8) { if (Math.random() < 0.5) startPoke(p); else startSlide(p); }
+      if (!p.gk && !state.setPiece && ball.owner && ball.owner.team !== p.team && Math.hypot(ball.x - p.x, ball.z - p.z) < 2.6 && Math.random() < dt * 0.8) {
+        // solo se barre si el rival viene hacia él (de frente); si no, quite limpio (así no comete faltas de atrás)
+        const o = ball.owner, ov = Math.hypot(o.vx, o.vz), facing = ov > 1 && (p.fx * o.vx + p.fz * o.vz) / ov < -0.3;
+        if (facing && Math.random() < 0.35) startSlide(p); else startPoke(p);
+      }
     }
     if (ball.owner === p) { tvx *= CARRY; tvz *= CARRY; }
     tvx *= SPEED; tvz *= SPEED;
@@ -1595,8 +1615,12 @@ async function loadModel() {
       if (r.ok) { const bin = atob((await r.text()).trim()), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); buf = u.buffer; }
     } catch (e) {}
   }
-  if (buf) new THREE.GLTFLoader().parse(buf, '', setupModel, () => {});
+  if (buf) new THREE.GLTFLoader().parse(buf, '', g => { setupModel(g); modelDone(); }, modelDone); else modelDone();
 }
+// el partido arranca recién cuando están los jugadores (o a los 10 s, con los muñecos, si el modelo no carga)
+function modelDone() { if (!state.loading) return; state.loading = false; const el = document.getElementById('loading'); if (el) el.hidden = true; }
+state.loading = true;
+setTimeout(modelDone, 10000);
 loadModel();
 // elige la animación según lo que hace el jugador
 function playAnim(p, name, { once = false, dur = 0, freeze = -1, speed = 1 } = {}, key = name) {
