@@ -6,7 +6,17 @@ Abrí `index.html` desde un servidor web (por ejemplo `python3 -m http.server` d
 
 ## Modelo 3D
 
-`jugador.glb` tiene el modelo (piezas `Pajaro`, `Pelo`, `Remera`, `Pantalon`, `Medias`, `Botines`) y 16 animaciones de Mixamo: idle, run, kick, pass, slide, fall, rise, gkIdle, sidestep, diveR, diveL, catch, dropKick, throw, header, headJump. Se armó a partir de los FBX de la carpeta `Futbol/` de la rama principal. Los colores de cada pieza los pone el juego.
+`jugador.glb` tiene el modelo (piezas `Pajaro`, `Pelo`, `Remera`, `Pantalon`, `Medias`, `Botines`) y las 33 animaciones de los FBX de la carpeta `Futbol/` de la rama principal. Los colores de cada pieza los pone el juego.
+
+`exportar-modelo.html` es la herramienta que arma el GLB: carga los FBX con FBXLoader (three 0.160), fija la cadera en el lugar, iguala los nombres de los huesos y exporta con GLTFExporter. Espera los FBX en `futbol/Futbol/` y three en `./three.module.js` y `./jsm/`, servidos por un servidor web local.
+
+## Laboratorio
+
+El botón **Lab** (arriba a la derecha) abre un panel para evaluar animaciones sin jugar:
+
+- **Animaciones**: cualquier animación de cerca, con pausa, velocidad, cuadro por cuadro, espejo y cámara que se gira arrastrando. Permite recortar una animación (desde / hasta, en cuadros a 30 por segundo) y usar ese recorte en el juego.
+- **Situaciones**: arma una jugada en la cancha en cámara lenta: el arquero sin pelota, con la pelota en la mano, sacando con la mano, de volea o con saque de arco, atajando un tiro; penal, tiro libre, córner y lateral (los pateás vos); compañeros esperando el pase, defensa que retrocede, corrida con sprint y un partido entre las dos computadoras.
+- **Asignar**: qué animación usa cada momento del juego (correr, sprint, recibir, tiros, penal, tiro libre, saques y estiradas del arquero, gol en contra, y moverse de costado o hacia atrás mirando la pelota). Se guarda en el navegador; **Copiar configuración** da un texto para dejarla fija en el código.
 
 ## Controles
 

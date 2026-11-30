@@ -1,3 +1,5 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cancha 5v5</title>
 <style>
 /* Prototipo a pantalla completa: un canvas 3D con la cámara de costado elevada. Colores planos. */
@@ -38,6 +40,37 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); t
 #pauseBox { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(10, 14, 20, 0.45); color: var(--hud-text); font: 800 28px system-ui, sans-serif; letter-spacing: .06em; z-index: 4; }
 #pauseBox .box { background: var(--hud-bg); padding: 16px 26px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
 #resume { font: 700 15px system-ui, sans-serif; padding: 10px 18px; border-radius: 6px; border: 0; background: var(--hud-text); color: var(--hud-bg); cursor: pointer; letter-spacing: 0; }
+#labBtn { position: fixed; top: calc(4px + env(safe-area-inset-top, 0px)); right: calc(58px + env(safe-area-inset-right, 0px)); height: 28px; padding: 0 10px; border-radius: 6px; border: 0; background: var(--hud-bg); color: var(--hud-text); font: 700 13px system-ui, sans-serif; cursor: pointer; z-index: 4; }
+#labBtn:focus-visible, #lab button:focus-visible, #lab select:focus-visible, #lab input:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+#labDrag { position: fixed; inset: 0; z-index: 5; cursor: grab; touch-action: none; }
+#labPanel { position: fixed; top: 0; right: 0; bottom: 0; width: min(350px, 100%); box-sizing: border-box; overflow-y: auto; z-index: 6; background: rgba(20, 27, 36, 0.95); color: var(--hud-text); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 16px; user-select: text; -webkit-user-select: text; touch-action: pan-y; }
+#labPanel.min { bottom: auto; overflow: hidden; }
+#labPanel.min > :not(header) { display: none; }
+#labPanel header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+#labPanel header strong { flex: 1; font-size: 16px; }
+#labPanel nav { display: flex; gap: 4px; margin-bottom: 12px; }
+#labPanel nav button { flex: 1; }
+#labPanel nav button[aria-selected="true"] { background: var(--hud-text); color: var(--hud-bg); }
+#labPanel button { font: 600 13px system-ui, sans-serif; min-height: 32px; padding: 4px 10px; border-radius: 6px; border: 1px solid #3a4656; background: #232d3a; color: var(--hud-text); cursor: pointer; }
+#labPanel button:hover { border-color: var(--hud-dim); }
+#labPanel select, #labPanel input[type=number] { font: 13px system-ui, sans-serif; background: #232d3a; color: var(--hud-text); border: 1px solid #3a4656; border-radius: 6px; padding: 5px 6px; }
+#labPanel select { width: 100%; }
+#labPanel input[type=number] { width: 64px; }
+#labPanel input[type=range] { width: 100%; accent-color: var(--blue); }
+#labPanel label { display: block; margin: 8px 0; }
+#labPanel .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+#labPanel .row label { margin: 0; }
+#labPanel .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#labPanel .grid button { text-align: left; }
+#labPanel .grid button.on { border-color: var(--hud-text); }
+#labPanel .hint { color: var(--hud-dim); font-size: 12.5px; margin: 8px 0; }
+#labPanel h3 { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--hud-dim); margin: 16px 0 4px; }
+#labPanel fieldset { border: 1px solid #3a4656; border-radius: 8px; margin: 12px 0; padding: 4px 10px 8px; }
+#labPanel legend { color: var(--hud-dim); font-size: 12.5px; padding: 0 4px; }
+#labPanel .role { margin: 6px 0 10px; }
+#labPanel .role span { display: block; font-size: 13px; margin-bottom: 3px; }
+#labPanel textarea { width: 100%; box-sizing: border-box; height: 110px; font: 12px ui-monospace, monospace; background: #0f151d; color: var(--hud-text); border: 1px solid #3a4656; border-radius: 6px; }
+@media (max-width: 700px) { #labPanel { top: auto; height: 46vh; width: 100%; padding-top: 10px; } #labPanel.min { height: auto; } }
 #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--bg); color: var(--hud-text); font: 600 18px system-ui, sans-serif; z-index: 5; }
 #banner { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; pointer-events: none; color: var(--hud-text); font: 800 28px system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .06em; text-align: center; }
 #banner .box { background: var(--hud-bg); padding: 16px 26px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
@@ -52,6 +85,68 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); t
   <div id="clock"><span id="time">00:00</span></div>
 </div>
 <button id="pauseBtn" type="button" aria-label="Pausa">II</button>
+<button id="labBtn" type="button">Lab</button>
+<div id="lab" hidden>
+  <div id="labDrag" hidden></div>
+  <aside id="labPanel" aria-label="Laboratorio">
+    <header><strong>Laboratorio</strong><button id="labMin" type="button" aria-expanded="true">Ocultar</button><button id="labClose" type="button">Salir</button></header>
+    <nav role="tablist">
+      <button type="button" role="tab" data-tab="view" aria-selected="true">Animaciones</button>
+      <button type="button" role="tab" data-tab="sit" aria-selected="false">Situaciones</button>
+      <button type="button" role="tab" data-tab="map" aria-selected="false">Asignar</button>
+    </nav>
+    <section data-pane="view">
+      <label>Animación <select id="lvClip"></select></label>
+      <div class="row"><button id="lvPlay" type="button">Pausa</button><label><input type="checkbox" id="lvLoop" checked> Repetir</label><label><input type="checkbox" id="lvMirror"> Espejar</label><label><input type="checkbox" id="lvBall" checked> Pelota</label></div>
+      <label>Velocidad: <output id="lvSpeedO">1×</output><input type="range" id="lvSpeed" min="0.1" max="2" step="0.05" value="1"></label>
+      <label>Cuadro: <output id="lvFrameO">0 / 0</output><input type="range" id="lvFrame" min="0" max="1" step="1" value="0"></label>
+      <div class="row">Cámara: <button type="button" data-cam="front">Frente</button><button type="button" data-cam="side">Costado</button><button type="button" data-cam="top">Arriba</button></div>
+      <fieldset><legend>Recorte (cuadros, 30 por segundo)</legend>
+        <div class="row">Desde <input type="number" id="lvA" min="0" step="1"> hasta <input type="number" id="lvB" min="1" step="1"></div>
+        <div class="row"><label><input type="checkbox" id="lvOnly"> Ver solo el recorte</label></div>
+        <div class="row"><button id="lvTrimSet" type="button">Usar este recorte en el juego</button><button id="lvTrimClear" type="button">Sin recorte</button></div>
+        <p class="hint" id="lvTrimInfo"></p>
+      </fieldset>
+      <p class="hint">Arrastrá sobre la cancha para girar la cámara; con la rueda o pellizcando, acercás o alejás.</p>
+    </section>
+    <section data-pane="sit" hidden>
+      <p class="hint">Elegí una situación: se arma en la cancha y la juega la computadora (o vos, donde se indica).</p>
+      <h3>Arquero</h3>
+      <div class="grid">
+        <button type="button" data-sit="gkWait">Sin pelota, lo atacan</button>
+        <button type="button" data-sit="gkHold">Con la pelota en la mano</button>
+        <button type="button" data-sit="gkRoll">Saca con la mano</button>
+        <button type="button" data-sit="gkVolley">Saca de volea</button>
+        <button type="button" data-sit="goalKick">Saque de arco</button>
+        <button type="button" data-sit="gkShot">Le patean al arco</button>
+      </div>
+      <h3>Pelota parada (pateás vos)</h3>
+      <div class="grid">
+        <button type="button" data-sit="penalty">Penal</button>
+        <button type="button" data-sit="freeKick">Tiro libre</button>
+        <button type="button" data-sit="corner">Córner</button>
+        <button type="button" data-sit="throwIn">Lateral</button>
+      </div>
+      <h3>Jugadores</h3>
+      <div class="grid">
+        <button type="button" data-sit="waitPass">Esperando el pase</button>
+        <button type="button" data-sit="defBack">Defensa que retrocede</button>
+        <button type="button" data-sit="sprint">Corrida con sprint</button>
+        <button type="button" data-sit="free">Partido de la compu</button>
+      </div>
+      <label>Velocidad: <output id="lsRateO">0,5×</output><input type="range" id="lsRate" min="0.1" max="1" step="0.05" value="0.5"></label>
+      <div class="row"><label><input type="checkbox" id="lsCam" checked> Cámara cerca</label><button id="lsAgain" type="button">Repetir</button><button id="lsStop" type="button">Pausa</button></div>
+      <p class="hint" id="lsHint"></p>
+    </section>
+    <section data-pane="map" hidden>
+      <p class="hint">Qué animación usa cada momento del juego. Los cambios se ven enseguida en Situaciones y quedan guardados en este navegador.</p>
+      <div id="lmList"></div>
+      <div class="row"><button id="lmCopy" type="button">Copiar configuración</button><button id="lmReset" type="button">Volver a lo original</button></div>
+      <p class="hint" id="lmMsg"></p>
+      <textarea id="lmOut" readonly hidden aria-label="Configuración"></textarea>
+    </section>
+  </aside>
+</div>
 <div id="pauseBox" hidden><div class="box"><span>PAUSA</span><button id="resume" type="button">Seguir</button></div></div>
 <div id="loading"><div class="box"><span>Cargando jugadores…</span></div></div>
 <div id="banner" hidden>
@@ -316,6 +411,8 @@ function setHuman(p, allowGK) {
 human.bodyMat.color.setHex(COLORS[0].human);
 
 const state = { manualT: 0, gkHold: 0, clock: 0, half: 1, pause: 0, over: false, setPiece: null, support: [null, null], goalTimer: 0, out: 0, restart: null, score: [0, 0], charging: false, charge: 0, passing: false };
+// laboratorio: probar animaciones y situaciones sin jugar un partido
+const lab = { on: false, tab: 'view', rate: 0.5, frozen: true, focus: null, sit: null, v: null };
 const TIME_SCALE = 0.736;   // velocidad general del juego (1 = original)
 const CARRY = 0.88;       // con la pelota se corre un 12% más lento, para que el defensor pueda alcanzar
 const SPEED = 0.8;        // multiplicador general de velocidad de los jugadores
@@ -413,7 +510,7 @@ if (matchMedia('(pointer: coarse)').matches) {
 }
 
 // ---------- Acciones ----------
-function release(p) { p.kickT = 0.28; p.kickKind = 'shot'; p.kickStamp = (p.kickStamp || 0) + 1; ball.shotT = 0; ball.shotDist = Math.hypot(DIR[p.team] * WX - p.x, p.z); ball.owner = null; ball.last = p; p.cd = 0.35; ball.y = BR + 0.02; ball.ct = 0; ball.gkFeet = false; ball.curl = null; ball.passTo = null; }
+function release(p) { p.kickFeet = p.gk && !!ball.gkFeet; p.kickSet = state.setPiece && state.setPiece.taker === p ? state.setPiece.type : null; p.kickPower = false; p.kickT = 0.28; p.kickKind = 'shot'; p.kickStamp = (p.kickStamp || 0) + 1; ball.shotT = 0; ball.shotDist = Math.hypot(DIR[p.team] * WX - p.x, p.z); ball.owner = null; ball.last = p; p.cd = 0.35; ball.y = BR + 0.02; ball.ct = 0; ball.gkFeet = false; ball.curl = null; ball.passTo = null; }
 
 // ---------- Efecto (comba) ----------
 // ángulo entre hacia dónde mira el jugador y el arco: de frente = empeine (derecho); de costado = cara interna (comba)
@@ -443,7 +540,7 @@ function shootCurl(p, strong, c) {
   const h = strong ? 27 + 10 * c : 23;
   const x0 = ball.x, z0 = ball.z, t = Math.hypot(gx - x0, tz - z0) / h;
   const az = -side * (10 + 12 * clamp(1 - cos, 0, 1));          // sale hacia donde mira y se cierra; más de costado, más comba
-  release(p);
+  release(p); p.kickPower = !!strong;
   ball.vx = (gx - x0) / t; ball.vz = (tz - z0 - az * t * t / 2) / t;
   ball.vy = (ty - ball.y + 0.5 * G * t * t) / t;
   ball.cx = 0; ball.cz = az; ball.ct = t + 0.25;
@@ -487,8 +584,9 @@ function goalAim(p, margin = 0.5) {
 }
 // dispara hacia (tx, ty, tz) con velocidad horizontal h: calcula la vertical para llegar a esa altura
 function launch(p, tx, ty, tz, h) {
+  const pw = p.powerNext; p.powerNext = false;
   const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz) || 1, t = d / h;
-  release(p);
+  release(p); p.kickPower = !!pw;
   ball.vx = dx / d * h; ball.vz = dz / d * h;
   ball.vy = (ty - BR + 0.5 * G * t * t) / t;
 }
@@ -517,7 +615,8 @@ function shootPower(p, c) {
   if (isCurl(p)) return shootCurl(p, true, c);
   const a = goalAim(p, 0.5);
   const pow = 30 + 10 * c;
-  if (!a) { release(p); ball.vx = p.fx * pow; ball.vz = p.fz * pow; ball.vy = 1.5; return; }
+  p.powerNext = true;
+  if (!a) { release(p); p.kickPower = true; ball.vx = p.fx * pow; ball.vz = p.fz * pow; ball.vy = 1.5; return; }
   const dist = Math.hypot(a.x - p.x, a.z - p.z);
   const over = Math.max(0, dist - POWER_RANGE), wild = over * (1.25 - p.aim);   // de lejos, error aun con buena puntería
   const tz = a.z + rand(-1, 1) * wild * 0.45;
@@ -579,11 +678,13 @@ function gkDistribute(p) {
     const sc = Math.min(near, 6) + (ground ? 1.5 : 0) + (m.x - p.x) * DIR[p.team] * 0.04 - (D > 24 ? 2 : 0);
     if (sc > top) { top = sc; best = m; lob = !ground; }
   }
+  if (lab.on && state.labForce) lob = state.labForce === 'volley';
   if (!best) return pass(p, true);
   pass(p, lob, best);
 }
 
 function pass(p, lob, forced) {
+  p.kickLob = !!lob;
   const mates = players.filter(m => m.team === p.team && m !== p);
   let fx = p.fx, fz = p.fz;
   if (p.gk) { fx = DIR[p.team]; fz = 0; }
@@ -846,7 +947,7 @@ function aiTarget(p, dt, chaser) {
     p.rush = false;
     const o = ball.owner;
     // 1) achicar: rival con pelota en el área chica (con margen), de frente y sin velocidad -> sale a sus pies
-    if (o && o.team !== p.team) {
+    if (o && o.team !== p.team && !(state.setPiece && state.setPiece.type === 'penalty')) {   // en el penal espera en la línea
       const ou = (o.x - ownX) * d;
       const slow = Math.hypot(o.vx, o.vz) < 6 || o.windup > 0;
       if (ou < 7.5 && Math.abs(o.z) < 7 && (slow || ou < 4.5)) {
@@ -1064,7 +1165,7 @@ function restartPlay() {
     const dx = p.x - px, dz = p.z - pz, dd = Math.hypot(dx, dz);
     if (dd < gap) { p.x = px + (dx / (dd || 1)) * gap; p.z = pz + (dz / (dd || 1)) * gap; if (p.setT) { p.setX = p.x; p.setZ = p.z; } }
   }
-  Object.assign(ball, { x: px, y: BR, z: pz, vx: 0, vy: 0, vz: 0, owner: taker, inGoal: false, last: taker });
+  Object.assign(ball, { x: px, y: BR, z: pz, vx: 0, vy: 0, vz: 0, owner: taker, inGoal: false, last: taker, gkFeet: type === 'goalkick' });
   state.setPiece = { type, taker };
   if (t === 0) setHuman(taker, true);
 }
@@ -1160,7 +1261,7 @@ function step(dt) {
   // reloj: corre en tiempo real mientras se juega; no arranca hasta que se hace el saque del medio
   if (play && !(state.setPiece && state.setPiece.type === 'kickoff')) {
     state.clock += (dt / TIME_SCALE) / 60 * CLOCK_RATE;
-    if (state.clock >= 90) {   // 2 minutos corridos, sin entretiempo
+    if (state.clock >= 90 && !lab.on) {   // 2 minutos corridos, sin entretiempo
       state.clock = 90; state.over = true; state.charging = false;
       const [r, a] = state.score;
       showBanner('FINAL', r === a ? `Empate ${r} - ${a}` : `${r > a ? 'Ganó Rojo' : 'Ganó Azul'} ${r} - ${a}`, true);
@@ -1193,7 +1294,8 @@ function step(dt) {
   for (const p of players) {
     p.cd -= dt; p.stun -= dt; p.jumpT -= dt; p.kickT -= dt; p.cutCd -= dt; p.cutT -= dt; p.stopT -= dt; p.stopCd -= dt; p.wrongT -= dt; p.slideCd -= dt; p.recvT -= dt; p.hold -= dt;
     let tvx = 0, tvz = 0;
-    if (p === human) {
+    if (lab.on && state.labHold === p.team && !p.gk && ball.owner !== p) { p.vx = p.vz = 0; continue; }   // laboratorio: ese equipo queda quieto
+    if (p === human && !state.allAI) {
       // moverse: solo flechas (A, S y D son sprint, pase y tiro)
       let ix = (down('ArrowRight') ? 1 : 0) - (down('ArrowLeft') ? 1 : 0) + stick.x;
       let iz = (down('ArrowDown') ? 1 : 0) - (down('ArrowUp') ? 1 : 0) + stick.z;
@@ -1358,7 +1460,10 @@ function step(dt) {
         if (!p.setT && Math.hypot(p.x - ball.x, p.z - ball.z) < gapS + 0.5) t.s = Math.min(t.s, 3);   // no se tiran sobre la pelota
       }
       const dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz);
-      if (d > 0.05) { const s = t.s * Math.min(1, d / 1.2); tvx = dx / d * s; tvz = dz / d * s; }
+      p.tgtD = d;
+      // mirando la pelota (si hay animaciones para eso): para acomodarse cerca, trota en vez de correr
+      const jogCap = p.watch && d < 7 ? 3.4 : 99;
+      if (d > 0.05) { const s = Math.min(jogCap, t.s * Math.min(1, d / 1.2)); tvx = dx / d * s; tvz = dz / d * s; }
       if (headable(p)) { const u = p.x * DIR[p.team]; doHeader(p, u > HL - 12 ? 'shot' : u < -2 ? 'clear' : 'pass'); }
       if (!p.gk && !state.setPiece && ball.owner && ball.owner.team !== p.team && Math.hypot(ball.x - p.x, ball.z - p.z) < 2.6 && Math.random() < dt * 0.8) {
         // solo se barre si el rival viene hacia él (de frente); si no, quite limpio (así no comete faltas de atrás)
@@ -1390,7 +1495,12 @@ function step(dt) {
     }
     // orientación: hacia donde se mueve
     const sp2 = Math.hypot(p.vx, p.vz);
-    if (sp2 > 0.6 && p.slide <= 0 && p.dive <= 0 && p.poke <= 0 && !(p.gk && !p.rush && ball.owner !== p)) {   // el arquero tiene su propia regla (abajo)
+    p.watch = watchBall(p, sp2);
+    if (p.watch) {   // sin la pelota y sin apuro: mira la pelota y se desplaza de costado o hacia atrás
+      let tx = ball.x - p.x, tz = ball.z - p.z; const n = Math.hypot(tx, tz) || 1;
+      const k = Math.min(1, dt * 8), nx = p.fx + (tx / n - p.fx) * k, nz = p.fz + (tz / n - p.fz) * k, m2 = Math.hypot(nx, nz) || 1;
+      p.fx = nx / m2; p.fz = nz / m2;
+    } else if (sp2 > 0.6 && p.slide <= 0 && p.dive <= 0 && p.poke <= 0 && !(p.gk && !p.rush && ball.owner !== p)) {   // el arquero tiene su propia regla (abajo)
       const k = Math.min(1, dt * 14);
       const nx = p.fx + (p.vx / sp2 - p.fx) * k, nz = p.fz + (p.vz / sp2 - p.fz) * k, n = Math.hypot(nx, nz) || 1;
       p.fx = nx / n; p.fz = nz / n;
@@ -1577,6 +1687,20 @@ function updateCamera(dt, snap) {
   const tx = clamp(ball.x, -Math.max(0, lim), Math.max(0, lim));
   const tz = clamp(ball.z * 0.3, -3, 3);
   const k = snap ? 1 : Math.min(1, dt * 3.2);
+  const f = lab.on && lab.focus && lab.closeCam ? lab.focus : null;
+  if (f) {   // laboratorio: cámara cerca del protagonista
+    const kk = snap ? 1 : Math.min(1, dt * 4);
+    cam.x += (f.x - cam.x) * kk; cam.z += (f.z - cam.z) * kk;
+    if (lab.behind) {   // pelota parada: desde atrás del que patea, mirando al arco
+      const gx = DIR[f.team] * WX, dx = gx - cam.x, dz = -cam.z, n = Math.hypot(dx, dz) || 1;
+      camera.position.set(cam.x - dx / n * 7.5, 4.6, cam.z - dz / n * 7.5);
+      camera.lookAt(cam.x + dx * 0.55, 0.6, cam.z + dz * 0.55);
+    } else {
+      camera.position.set(cam.x, 5 * cam.dist, cam.z + 9 * cam.dist);
+      camera.lookAt(cam.x, 0.7, cam.z);
+    }
+    return;
+  }
   cam.x += (tx - cam.x) * k; cam.z += (tz - cam.z) * k;
   camera.position.set(cam.x, CAM_H * cam.dist, cam.z + CAM_Z * cam.dist);
   camera.lookAt(cam.x, 0, cam.z + 2.2);
@@ -1633,13 +1757,56 @@ scene.add(humanRing);
 // jugador.glb: el modelo con sus piezas (Pajaro, Pelo, Remera, Pantalon, Medias, Botines) y las animaciones.
 // Mientras carga (o si no se puede cargar) se ven los muñecos armados por código.
 const MODEL_H = 1.56;  // altura del jugador en metros (+20%)
+// todas las animaciones del modelo (nombre interno: descripción y archivo de Mixamo)
+const CLIP_INFO = {
+  idle: 'Parado', run: 'Corriendo', fastRun: 'Fast Run', jog: 'Jog Forward', runOld: 'Pajaro Running', jogBack: 'Jog Backward', jogBackDiag: 'Jog Backward Diagonal',
+  receive: 'Receive', pass: 'Pase', kick: 'Patear', powerShot: 'Tiro Fuerte', penalty: 'Penal', scissor: 'Scissor Kick', header: 'Header', headJump: 'Cabezazo',
+  slide: 'Barrida', fall: 'caida', rise: 'Levantarse', transition: 'Transition',
+  gkIdle: 'Goalkeeper Idle', gkIdle2: 'Goalkeeper Idle (1)', sidestep: 'Goalkeeper Sidestep', diveR: 'Goalkeeper Diving Save', diveL: 'Goalkeeper Diving Save (1)',
+  catch: 'Goalkeeper Catch', gkBlock: 'Goalkeeper Body Block', gkBlock2: 'Goalkeeper Body Block (1)', gkScoop: 'Goalkeeper Scoop', throw: 'Goalie Throw',
+  gkPass: 'Goalkeeper Pass', dropKick: 'Goalkeeper Drop Kick', gkPlace: 'Goalkeeper Placing Ball', gkMiss: 'Goalkeeper Miss' };
+// cada momento del juego y la animación que usa ('' = ninguna: se mantiene el comportamiento de siempre)
+const ROLES = [
+  ['Jugador', [
+    ['idle', 'Parado', 'idle'], ['run', 'Correr', 'run'], ['sprint', 'Correr con sprint', 'run'],
+    ['offSide', 'Sin pelota: de costado mirando la pelota', ''], ['offBack', 'Sin pelota: retroceder mirando la pelota', ''],
+    ['receive', 'Recibir un pase', ''], ['pass', 'Pase', 'pass'], ['kick', 'Tiro', 'kick'], ['powerShot', 'Tiro fuerte (mantener D)', 'kick'],
+    ['header', 'Cabezazo bajo', 'header'], ['headJump', 'Cabezazo en salto', 'headJump'],
+    ['slide', 'Barrida', 'slide'], ['fall', 'Caída', 'fall'], ['rise', 'Levantarse', 'rise']]],
+  ['Pelota parada', [
+    ['penalty', 'Penal', 'kick'], ['freeKick', 'Tiro libre', 'kick'], ['throwIn', 'Lateral (pelota arriba de la cabeza)', 'throw']]],
+  ['Arquero', [
+    ['gkIdle', 'Esperando', 'gkIdle'], ['gkSide', 'Desplazarse de costado', 'sidestep'], ['gkHold', 'Con la pelota en la mano', 'gkIdle'],
+    ['gkRoll', 'Saca con la mano (rasante)', 'throw'], ['gkKick', 'Saca de volea', 'dropKick'], ['gkGoalKick', 'Saque de arco (pelota en el piso)', 'kick'],
+    ['gkDiveR', 'Estirada a su derecha', 'diveR'], ['gkDiveL', 'Estirada a su izquierda', 'diveL'], ['gkCatch', 'Salto para atajar', 'catch'],
+    ['gkMiss', 'Cuando le hacen un gol', '']]]];
+const ROLE_DEF = {}; for (const [, list] of ROLES) for (const [k, , d] of list) ROLE_DEF[k] = d;
+const LAB_KEY = 'futbol5-lab';
+let labSaved = {}; try { labSaved = JSON.parse(localStorage.getItem(LAB_KEY) || '{}') || {}; } catch (e) { labSaved = {}; }
+const ANIM = Object.assign({}, ROLE_DEF, labSaved.anim || {});    // momento → animación
+const FLIP = Object.assign({}, labSaved.flip || {});              // momento → espejar (de costado: invertir el lado)
+const TRIM = Object.assign({}, labSaved.trim || {});              // animación → [desde, hasta] (recortes propios)
+function saveLab() { try { localStorage.setItem(LAB_KEY, JSON.stringify({ anim: ANIM, flip: FLIP, trim: TRIM })); } catch (e) {} }
 // tramos útiles de cada animación (cuadros a 30 por segundo)
 const SEG = { kick: [14, 32], pass: [16, 32], slide: [6, 50], fall: [11, 27], rise: [33, 50], diveR: [22, 54], diveL: [22, 57],
   catch: [4, 25], dropKick: [58, 78], throw: [45, 64], header: [20, 33], headJump: [33, 55] };
+const RAW = {};   // animaciones completas, tal como vienen del archivo
+function trimmed(k) { const sg = TRIM[k] || SEG[k]; return sg && RAW[k] ? THREE.AnimationUtils.subclip(RAW[k], k, sg[0], sg[1], 30) : RAW[k]; }
+// vuelve a armar las animaciones de todos (después de cambiar un recorte)
+function rebuildActions() {
+  for (const p of players) {
+    if (!p.anim) continue;
+    const A = p.anim; A.mixer.stopAllAction();
+    for (const k in A.actions) A.mixer.uncacheClip(A.actions[k].getClip());
+    for (const k in RAW) A.actions[k] = A.mixer.clipAction(trimmed(k));
+    A.cur = null; A.key = '';
+  }
+}
 function setupModel(gltf) {
   const base = gltf.scene, clips = {};
-  for (const c of gltf.animations) clips[c.name] = c;
-  for (const [k, [a, b]] of Object.entries(SEG)) if (clips[k]) clips[k] = THREE.AnimationUtils.subclip(clips[k], k, a, b, 30);
+  for (const c of gltf.animations) RAW[c.name] = c;
+  for (const k in RAW) clips[k] = trimmed(k);
+  lab.base = base;
   base.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(base), sc = MODEL_H / ((box.max.y - box.min.y) || 1);
   for (const p of players) {
@@ -1659,6 +1826,8 @@ function setupModel(gltf) {
     for (const k in clips) actions[k] = mixer.clipAction(clips[k]);
     p.anim = { mixer, actions, holder, cur: null, key: '' };
   }
+  lab.scale = sc;
+  labModelReady();
 }
 // carga jugador.glb; si no está, jugador.glb.txt (el mismo archivo en base64, para donde no se pueden publicar .glb)
 async function loadModel() {
@@ -1692,37 +1861,56 @@ function playAnim(p, name, { once = false, dur = 0, freeze = -1, speed = 1 } = {
     A.cur = act; A.key = key;
   } else if (!once && freeze < 0) act.timeScale = speed;
 }
+// sin la pelota, sin apuro y sin ir a buscarla: mira la pelota (solo si hay animaciones para moverse de costado o hacia atrás)
+function watchBall(p, sp) {
+  if (!ANIM.offSide && !ANIM.offBack) return false;
+  if (p.gk || ball.owner === p || (p === human && !state.allAI) || p.slide > 0 || p.dive > 0 || p.poke > 0 || p.stun > 0) return false;
+  if (chasers[0] === p || chasers[1] === p || p.setT) return false;
+  return sp < 3.6 || (p.tgtD || 99) < 7;   // sin apuro, o acomodándose cerca de su lugar
+}
 function animateModel(p, dt) {
-  const sp = Math.hypot(p.vx, p.vz), sps = state.setPiece;
+  const sp = Math.hypot(p.vx, p.vz), sps = state.setPiece, A = ANIM;
   const holdsHands = ball.owner === p && p.gk && !ball.gkFeet;
   const throwIn = sps && sps.taker === p && sps.type === 'throwin';
+  // recibir: al quedarse con un pase
+  if (ball.owner === p && !p.hadBall && !p.gk && A.receive && p.kickT <= 0) { p.recvAnim = 0.45; p.recvStamp = (p.recvStamp || 0) + 1; }
+  p.hadBall = ball.owner === p; p.recvAnim = (p.recvAnim || 0) - dt;
+  let mirror = false;
   if (p.dive > 0) {
     const right = (p.diveX * -p.fz + p.diveZ * p.fx) > 0;   // lado de la estirada respecto de hacia dónde mira
-    playAnim(p, right ? 'diveR' : 'diveL', { once: true, dur: (p.diveDur || 0.4) + 0.45 }, 'dive' + p.diveDur);
-  } else if (p.slide > 0) playAnim(p, 'slide', { once: true, dur: 1.22 });
+    playAnim(p, right ? A.gkDiveR : A.gkDiveL, { once: true, dur: (p.diveDur || 0.4) + 0.45 }, 'dive' + p.diveDur);
+  } else if (p.slide > 0) playAnim(p, A.slide, { once: true, dur: 1.22 }, 'slide');
   else if (p.stun > 0 && (p.anim.key.startsWith('dive') || p.anim.key === 'slide')) { /* después de estirarse o barrerse, termina esa misma animación */ }
   else if (p.stun > 0.1) {
     if (!p.anim.key.startsWith('fall') && !p.anim.key.startsWith('rise') && p.anim.key !== 'dazed') p.anim.stunLen = p.stun;
     const L = p.anim.stunLen || 0.5;
-    if (L < 0.8) playAnim(p, 'idle', {}, 'dazed');                       // un empujón: queda parado un instante, no se cae
-    else if (p.stun > L * 0.48) playAnim(p, 'fall', { once: true, dur: L * 0.52 }, 'fall');
-    else playAnim(p, 'rise', { once: true, dur: L * 0.48 }, 'rise');
-  } else if (p.kickT > 0 && p.anim.key === 'windup' && (p.kickKind || 'shot') === 'shot') { /* sigue la misma patada que empezó al prepararse */
+    if (L < 0.8) playAnim(p, A.idle, {}, 'dazed');                       // un empujón: queda parado un instante, no se cae
+    else if (p.stun > L * 0.48) playAnim(p, A.fall, { once: true, dur: L * 0.52 }, 'fall');
+    else playAnim(p, A.rise, { once: true, dur: L * 0.48 }, 'rise');
+  } else if (p.gk && A.gkMiss && state.goalTimer > 0 && state.nextKick === p.team) playAnim(p, A.gkMiss, { once: true, dur: 2 }, 'miss');
+  else if (p.kickT > 0 && p.anim.key === 'windup' && (p.kickKind || 'shot') === 'shot') { /* sigue la misma patada que empezó al prepararse */
   } else if (p.kickT > 0) {
     const kind = p.kickKind || 'shot';
-    const name = kind === 'header' ? (p.headHigh ? 'headJump' : 'header') : p.gk ? (kind === 'pass' ? 'throw' : 'dropKick') : (kind === 'pass' ? 'pass' : 'kick');
+    const name = kind === 'header' ? (p.headHigh ? A.headJump : A.header)
+      : p.gk ? (p.kickFeet ? A.gkGoalKick : kind === 'pass' && !p.kickLob ? A.gkRoll : A.gkKick)
+      : kind === 'pass' ? A.pass
+      : p.kickSet === 'penalty' ? A.penalty : p.kickSet === 'freekick' ? A.freeKick : p.kickPower ? A.powerShot : A.kick;
     playAnim(p, name, { once: true, dur: 0.4 }, 'k' + name + p.kickStamp);
-  } else if (p.windup > 0) playAnim(p, 'kick', { once: true, dur: 0.72 }, 'windup');   // la computadora se prepara: la patada se ve completa hasta el golpe
-  else if (holdsHands) playAnim(p, 'gkIdle', {}, 'hold');   // con la pelota en la mano sigue en movimiento (no una pose fija)
-  else if (throwIn) playAnim(p, 'throw', { freeze: 0.05 }, 'throwHold');
-  else if (p.jumpT > 0) playAnim(p, 'catch', { once: true, dur: 0.35 }, 'jump');
-  else if (sp > (p.anim.key === 'run' || p.anim.key === 'sidestep' ? 0.35 : 0.9)) {   // margen: no salta entre correr y parado por diferencias chicas
-    // el arquero se desplaza de costado con pasos laterales (la animación va hacia su izquierda; a la derecha, al revés)
+  } else if (p.windup > 0) playAnim(p, A.kick, { once: true, dur: 0.72 }, 'windup');   // la computadora se prepara: la patada se ve completa hasta el golpe
+  else if (holdsHands) playAnim(p, A.gkHold, {}, 'hold');   // con la pelota en la mano sigue en movimiento (no una pose fija)
+  else if (throwIn) playAnim(p, A.throwIn, { freeze: 0.05 }, 'throwHold');
+  else if (p.jumpT > 0) playAnim(p, A.gkCatch, { once: true, dur: 0.35 }, 'jump');
+  else if (p.recvAnim > 0 && ball.owner === p) playAnim(p, A.receive, { once: true, dur: 0.45 }, 'recv' + p.recvStamp);
+  else if (sp > (/^(run|side|sprint|off)/.test(p.anim.key) ? 0.35 : 0.9)) {   // margen: no salta entre correr y parado por diferencias chicas
     const lat = p.vx * -p.fz + p.vz * p.fx, fwd = p.vx * p.fx + p.vz * p.fz;
-    if (p.gk && Math.abs(lat) > Math.abs(fwd) * (p.anim.key === 'sidestep' ? 0.6 : 1.3)) playAnim(p, 'sidestep', { speed: (lat > 0 ? -1 : 1) * clamp(Math.abs(lat) / 1.43, 0.5, 2.5) });
-    else playAnim(p, 'run', { speed: clamp(sp / 5.5, 0.55, 1.6) });
+    if (p.gk && Math.abs(lat) > Math.abs(fwd) * (p.anim.key === 'side' ? 0.6 : 1.3)) playAnim(p, A.gkSide, { speed: (lat > 0 ? -1 : 1) * clamp(Math.abs(lat) / 1.43, 0.5, 2.5) }, 'side');
+    else if (p.watch && A.offBack && fwd < -0.6 * sp) { playAnim(p, A.offBack, { speed: clamp(sp / 2.2, 0.5, 1.6) }, 'offBack'); mirror = !!FLIP.offBack; }
+    else if (p.watch && A.offSide && Math.abs(lat) > Math.abs(fwd)) { playAnim(p, A.offSide, { speed: clamp(sp / 2.2, 0.5, 1.6) }, 'offSide'); mirror = (lat < 0) !== !!FLIP.offSide; }
+    else if (sp > 6.4 && A.sprint !== A.run) playAnim(p, A.sprint, { speed: clamp(sp / 8.2, 0.7, 1.5) }, 'sprint');
+    else playAnim(p, A.run, { speed: clamp(sp / 5.5, 0.55, 1.6) }, 'run');
   }
-  else playAnim(p, p.gk ? 'gkIdle' : 'idle');
+  else playAnim(p, p.gk ? A.gkIdle : A.idle, {}, p.gk ? 'gkIdle' : 'idle');
+  p.anim.holder.scale.z = mirror ? -1 : 1;   // espejo: el modelo mira a +x, su costado es z
   const jump = p.jumpT > 0 ? Math.sin(Math.PI * p.jumpT / 0.35) * p.jumpY : 0;
   p.anim.holder.position.y = jump;
   p.anim.mixer.update(dt * TIME_SCALE);
@@ -1754,6 +1942,8 @@ addEventListener('keydown', e => { if ((e.code === 'KeyP' || e.code === 'Escape'
 function frame(now) {
   let dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (state.paused) dt = 0;   // en pausa no avanza nada (ni el reloj ni las animaciones)
+  if (lab.on && lab.tab === 'view' && lab.v) { labViewFrame(dt); requestAnimationFrame(frame); return; }
+  if (lab.on) dt *= lab.frozen ? 0 : lab.rate;   // situaciones en cámara lenta
   acc += dt * TIME_SCALE;
   while (acc >= H) { step(H); acc -= H; }
   syncMeshes(dt);
@@ -1761,7 +1951,11 @@ function frame(now) {
   const nearPlay = ball.z > HW - 4.5 || players.some(p => p.z > HW - 3.5);
   nearWallMat.opacity += ((nearPlay ? 0.22 : 1) - nearWallMat.opacity) * Math.min(1, dt * 8);
   updateCamera(dt);
+  const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
+  const shift = lab.on && innerWidth > 700 && !panel.classList.contains('min');
+  if (shift) camera.setViewOffset(w, h, Math.min(350, innerWidth) / 2, 0, w, h);
   renderer.render(scene, camera);
+  if (shift) camera.clearViewOffset();
   requestAnimationFrame(frame);
 }
 document.getElementById('again').addEventListener('click', () => {
@@ -1780,7 +1974,249 @@ function updateHud() {
   document.getElementById('time').textContent = time;
   document.getElementById('goals').textContent = goals;
 }
+// ---------- Laboratorio ----------
+const $ = id => document.getElementById(id);
+const labEl = $('lab'), panel = $('labPanel'), dragEl = $('labDrag');
+const fmt = v => String(Math.round(v * 100) / 100).replace('.', ',');
+// visor: una escena aparte con un jugador, el piso y la pelota
+function labModelReady() {
+  if (lab.v || !lab.base) return;
+  const sc = new THREE.Scene(); sc.background = new THREE.Color(0x1d2733);
+  sc.add(new THREE.HemisphereLight(0xffffff, 0x3b4a3b, 0.8));
+  const dl = new THREE.DirectionalLight(0xffffff, 0.7); dl.position.set(3, 6, 4); sc.add(dl);
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(5, 48), new THREE.MeshLambertMaterial({ color: 0x3f8a4c })); ground.rotation.x = -Math.PI / 2; sc.add(ground);
+  for (const z of [-2, 2]) { const ln = new THREE.Mesh(new THREE.PlaneGeometry(10, 0.06), new THREE.MeshBasicMaterial({ color: 0xe8efe8 })); ln.rotation.x = -Math.PI / 2; ln.position.set(0, 0.005, z); sc.add(ln); }
+  const M = players.find(q => q.team === 0 && !q.gk).rig.mats;
+  const m = THREE.SkeletonUtils.clone(lab.base);
+  m.traverse(o => { if (!o.isMesh) return; const n = o.name; o.frustumCulled = false;
+    o.material = /^Remera/.test(n) ? M.shirt : /^Medias/.test(n) ? M.socks : /^Pantalon/.test(n) ? M.shorts : /^Botines/.test(n) ? M.shoe : /^Pelo/.test(n) ? M.hair : M.skin; });
+  m.scale.setScalar(lab.scale);
+  const holder = new THREE.Group(); holder.add(m); sc.add(holder);
+  const bm = ball.mesh.clone(); bm.position.set(0, BR, 0.42); sc.add(bm);
+  const cm = new THREE.PerspectiveCamera(35, 1, 0.05, 60);
+  lab.v = { scene: sc, model: m, holder, ballMesh: bm, mixer: new THREE.AnimationMixer(m), cam: cm, act: null, name: '', playing: true, speed: 1, yaw: 0.7, pitch: 0.22, dist: 3.4 };
+  const sel = $('lvClip'); sel.textContent = '';
+  for (const k of Object.keys(CLIP_INFO)) if (RAW[k]) { const o = document.createElement('option'); o.value = k; o.textContent = CLIP_INFO[k] + (TRIM[k] || SEG[k] ? ' (recortada)' : ''); sel.appendChild(o); }
+  for (const k of Object.keys(RAW)) if (!CLIP_INFO[k]) { const o = document.createElement('option'); o.value = k; o.textContent = k; sel.appendChild(o); }
+  viewClip(sel.value);
+  buildMap();
+}
+function viewClip(name) {
+  const v = lab.v; if (!v || !RAW[name]) return;
+  v.name = name;
+  const sg = TRIM[name] || SEG[name], frames = Math.round(RAW[name].duration * 30);
+  if (document.activeElement !== $('lvA')) $('lvA').value = sg ? sg[0] : 0;
+  if (document.activeElement !== $('lvB')) $('lvB').value = sg ? sg[1] : frames;
+  $('lvTrimInfo').textContent = `${frames} cuadros en total (${fmt(RAW[name].duration)} s). ` + (TRIM[name] ? `En el juego: cuadros ${TRIM[name][0]} a ${TRIM[name][1]} (tu recorte).` : SEG[name] ? `En el juego: cuadros ${SEG[name][0]} a ${SEG[name][1]}.` : 'En el juego se usa completa.');
+  setViewAction();
+}
+function setViewAction() {
+  const v = lab.v, name = v.name, a = +$('lvA').value, b = +$('lvB').value;
+  const clip = $('lvOnly').checked && b > a ? THREE.AnimationUtils.subclip(RAW[name], name + '_v', a, b, 30) : RAW[name];
+  v.mixer.stopAllAction(); if (v.act) v.mixer.uncacheClip(v.act.getClip());
+  v.act = v.mixer.clipAction(clip); v.offset = $('lvOnly').checked && b > a ? a : 0;
+  v.act.setLoop($('lvLoop').checked ? THREE.LoopRepeat : THREE.LoopOnce, Infinity); v.act.clampWhenFinished = true;
+  v.act.play();
+  const fr = $('lvFrame'); fr.max = Math.max(1, Math.round(clip.duration * 30)); fr.value = 0;
+}
+function labViewFrame(dt) {
+  const v = lab.v, w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
+  v.cam.aspect = w / h; v.cam.updateProjectionMatrix();
+  if (v.playing) v.mixer.update(dt * v.speed);
+  v.holder.scale.x = $('lvMirror').checked ? -1 : 1;   // el modelo mira a +z: su costado es x
+  v.ballMesh.visible = $('lvBall').checked;
+  const f = Math.round((v.act ? v.act.time : 0) * 30);
+  const fr = $('lvFrame'); if (v.playing) fr.value = f;
+  $('lvFrameO').textContent = `${f + v.offset} / ${Math.round(RAW[v.name].duration * 30)}`;
+  // cámara orbital: en el visor, la pantalla de la izquierda queda libre del panel
+  const wide = innerWidth > 700, mini = panel.classList.contains('min'), off = wide && !mini ? Math.min(350, innerWidth) / 2 : 0;
+  const tx = 0, ty = 0.78, cp = Math.cos(v.pitch), dd = v.dist * (wide || mini ? 1 : 1.6);   // en el teléfono el panel ocupa la mitad de abajo
+  v.cam.position.set(tx + Math.sin(v.yaw) * cp * dd, ty + Math.sin(v.pitch) * dd, Math.cos(v.yaw) * cp * dd);
+  v.cam.lookAt(tx, ty, 0);
+  v.cam.setViewOffset(w, h, off, wide || mini ? 0 : h * 0.23, w, h);
+  renderer.render(v.scene, v.cam);
+  v.cam.clearViewOffset();
+}
+$('lvClip').addEventListener('change', e => viewClip(e.target.value));
+$('lvPlay').addEventListener('click', () => { const v = lab.v; if (!v) return; v.playing = !v.playing; if (v.playing && v.act && !v.act.isRunning()) { v.act.reset(); v.act.play(); } $('lvPlay').textContent = v.playing ? 'Pausa' : 'Reproducir'; });
+$('lvSpeed').addEventListener('input', e => { if (lab.v) lab.v.speed = +e.target.value; $('lvSpeedO').textContent = fmt(+e.target.value) + '×'; });
+$('lvFrame').addEventListener('input', e => { const v = lab.v; if (!v || !v.act) return; v.playing = false; $('lvPlay').textContent = 'Reproducir'; v.act.paused = false; v.act.enabled = true; v.act.time = +e.target.value / 30; v.mixer.update(0); });
+for (const id of ['lvLoop', 'lvOnly']) $(id).addEventListener('change', () => lab.v && setViewAction());
+for (const id of ['lvA', 'lvB']) $(id).addEventListener('change', () => lab.v && $('lvOnly').checked && setViewAction());
+for (const b of panel.querySelectorAll('[data-cam]')) b.addEventListener('click', () => { const v = lab.v; if (!v) return; const c = b.dataset.cam;
+  v.yaw = c === 'side' ? Math.PI / 2 : c === 'top' ? 0.3 : 0; v.pitch = c === 'top' ? 1.25 : 0.15; v.dist = c === 'top' ? 4.2 : 3.4; });
+$('lvTrimSet').addEventListener('click', () => {
+  const v = lab.v; if (!v) return;
+  const total = Math.round(RAW[v.name].duration * 30), a = clamp(Math.round(+$('lvA').value), 0, total - 1), b = clamp(Math.round(+$('lvB').value), a + 1, total);
+  TRIM[v.name] = [a, b]; saveLab(); rebuildActions(); viewClip(v.name);
+  $('lvClip').selectedOptions[0].textContent = CLIP_INFO[v.name] + ' (recortada)';
+});
+$('lvTrimClear').addEventListener('click', () => {
+  const v = lab.v; if (!v) return;
+  const total = Math.round(RAW[v.name].duration * 30);
+  if (SEG[v.name]) TRIM[v.name] = [0, total]; else delete TRIM[v.name];
+  saveLab(); rebuildActions(); $('lvA').value = 0; $('lvB').value = total; viewClip(v.name);
+});
+// girar y acercar la cámara del visor
+let drag = null;
+dragEl.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, id: e.pointerId }; dragEl.setPointerCapture(e.pointerId); });
+dragEl.addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id || !lab.v) return;
+  lab.v.yaw -= (e.clientX - drag.x) * 0.01; lab.v.pitch = clamp(lab.v.pitch + (e.clientY - drag.y) * 0.008, -0.2, 1.4); drag.x = e.clientX; drag.y = e.clientY; });
+dragEl.addEventListener('pointerup', () => { drag = null; });
+dragEl.addEventListener('wheel', e => { e.preventDefault(); if (lab.v) lab.v.dist = clamp(lab.v.dist * (e.deltaY > 0 ? 1.1 : 0.9), 1.2, 9); }, { passive: false });
+let pinch = null;
+dragEl.addEventListener('touchmove', e => { if (e.touches.length !== 2 || !lab.v) return; const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+  if (pinch) lab.v.dist = clamp(lab.v.dist * pinch / d, 1.2, 9); pinch = d; }, { passive: true });
+dragEl.addEventListener('touchend', () => { pinch = null; });
+
+// pestañas
+function setTab(t) {
+  lab.tab = t;
+  for (const b of panel.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === t));
+  for (const sct of panel.querySelectorAll('[data-pane]')) sct.hidden = sct.dataset.pane !== t;
+  dragEl.hidden = t !== 'view';
+}
+for (const b of panel.querySelectorAll('[data-tab]')) b.addEventListener('click', () => setTab(b.dataset.tab));
+$('labMin').addEventListener('click', () => { const min = panel.classList.toggle('min'); $('labMin').textContent = min ? 'Mostrar' : 'Ocultar'; $('labMin').setAttribute('aria-expanded', String(!min)); });
+$('labBtn').addEventListener('click', () => {
+  lab.on = true; labEl.hidden = false; $('labBtn').hidden = true; setPaused(false);
+  lab.frozen = true; lab.closeCam = $('lsCam').checked; setTab(lab.tab);
+  if (!lab.v) labModelReady();
+});
+$('labClose').addEventListener('click', () => {
+  lab.on = false; labEl.hidden = true; $('labBtn').hidden = false;
+  Object.assign(state, { allAI: false, labHold: null, labForce: null });
+  lab.focus = null; lab.sit = null;
+  for (const b of panel.querySelectorAll('[data-sit]')) b.classList.remove('on');
+  $('again').click();   // vuelve a un partido nuevo
+});
+
+// ---------- situaciones ----------
+const SIT_HINT = {
+  gkWait: 'El azul ataca con la pelota: mirá cómo se mueve tu arquero sin la pelota.',
+  gkHold: 'Tu arquero tiene la pelota en la mano unos segundos y después la saca.',
+  gkRoll: 'Tu arquero saca con la mano, rasante, a un compañero.',
+  gkVolley: 'Tu arquero saca de volea, por el aire.',
+  goalKick: 'Saque de arco: la pelota está en el piso y la patea el arquero.',
+  gkShot: 'Un rival patea desde afuera del área: estiradas y atajadas.',
+  penalty: 'Pateás vos: D para el tiro (tocá, doble toque o mantené). Las flechas eligen el lado.',
+  freeKick: 'Pateás vos: D tira al arco, S pasa. Hay barrera.',
+  corner: 'Pateás vos: S centro, D tiro.',
+  throwIn: 'Sacás vos: S para el lateral.',
+  waitPass: 'Tenés la pelota y no te movés: mirá cómo se ofrecen tus compañeros. Los rivales quedan quietos. Pasá con S cuando quieras.',
+  defBack: 'El azul sale jugando desde el medio: mirá cómo retrocede tu equipo.',
+  sprint: 'Mantené A y movete con las flechas para ver la corrida con sprint. Los rivales quedan quietos.',
+  free: 'Un partido entre las dos computadoras.' };
+function clearPlay() {
+  document.getElementById('banner').hidden = true;
+  Object.assign(state, { goalTimer: 0, out: 0, pause: 0, over: false, restart: null, setPiece: null, charging: false, clock: 1, allAI: true, labHold: null, labForce: null });
+  for (const p of players) Object.assign(p, { vx: 0, vz: 0, stun: 0, dive: 0, slide: 0, poke: 0, kickT: 0, windup: 0, recvT: 0, setT: false, hold: 0, cd: 0.3, jumpT: 0, rush: false });
+  Object.assign(ball, { y: BR, vx: 0, vy: 0, vz: 0, owner: null, inGoal: false, curl: null, passTo: null, gkFeet: false, shotT: 9 });
+  ball.mesh.visible = true;
+}
+// coloca a los jugadores: [x, z] en metros (el rojo ataca hacia +x)
+function place(team, spots) {
+  const list = players.filter(p => p.team === team && !p.gk);
+  spots.forEach(([x, z], i) => { const p = list[i]; p.x = x; p.z = z; p.fx = DIR[team]; p.fz = 0; });
+}
+function giveBall(p, feet = true) {
+  Object.assign(ball, { x: p.x + p.fx * DRIBBLE, z: p.z + p.fz * DRIBBLE, owner: p, last: p, gkFeet: p.gk ? feet : false });
+}
+function hold(p) { p.setT = true; p.setX = p.x; p.setZ = p.z; }
+const red = i => players.filter(p => p.team === 0 && !p.gk)[i], blue = i => players.filter(p => p.team === 1 && !p.gk)[i];
+const gkOf = t => players.find(p => p.team === t && p.gk);
+function startSit(name) {
+  if (!lab.base && !players.some(p => p.anim)) return;
+  clearPlay(); lab.sit = name; lab.frozen = false;
+  const g0 = gkOf(0), g1 = gkOf(1);
+  g0.x = -(HL - 1); g0.z = 0; g0.fx = 1; g0.fz = 0; g1.x = HL - 1; g1.z = 0; g1.fx = -1; g1.fz = 0;
+  place(0, [[-12, -5], [-12, 5], [-4, -6], [-4, 6]]); place(1, [[12, -5], [12, 5], [4, -6], [4, 6]]);
+  lab.focus = null; lab.behind = ['penalty', 'freeKick'].includes(name);
+  if (name === 'gkWait') {
+    place(1, [[-9, 3], [-12, -6], [-6, 8], [-3, -2]]); place(0, [[-13, 1], [-12, -7], [-10, 7], [-6, 0]]);
+    giveBall(blue(0)); blue(0).fx = -1; lab.focus = g0;
+  } else if (['gkHold', 'gkRoll', 'gkVolley'].includes(name)) {
+    g0.x = -(HL - 3); giveBall(g0, false); g0.hold = name === 'gkHold' ? 3 : 0.5; lab.focus = g0;
+    place(1, [[-9, -4], [-9, 4], [-2, -6], [-2, 6]]); place(0, [[-12, -9], [-12, 9], [-5, -7], [-3, 6]]);
+    state.labForce = name === 'gkRoll' ? 'roll' : name === 'gkVolley' ? 'volley' : null;
+  } else if (name === 'goalKick') {
+    state.allAI = true; state.restart = { x: -(HL + 1), z: 0, endLine: true, lastTeam: 1 }; restartPlay(); lab.focus = g0;
+  } else if (name === 'gkShot') {
+    place(1, [[-8, 2], [-10, -6], [-4, 6], [-2, -2]]); place(0, [[-13, -6], [-12, 7], [-6, -1], [-3, 3]]);
+    const b = blue(0); b.fx = -1; b.fz = 0; giveBall(b); b.windup = 0.35; b.wc = Math.random(); b.wz = rand(-2.5, 2.5); b.wcurl = false; lab.focus = g0;
+  } else if (name === 'penalty') {
+    state.allAI = false;
+    const t = red(0); t.x = HL - 6 - DRIBBLE; t.z = 0; t.fx = 1; t.fz = 0;
+    place(0, [[HL - 6 - DRIBBLE, 0], [HL - 12, -5], [HL - 12, 5], [0, 0]]); place(1, [[HL - 11, -3], [HL - 11, 3], [HL - 13, 0], [2, 0]]);
+    players.filter(p => p !== t && !p.gk).forEach(hold);
+    giveBall(t); state.setPiece = { type: 'penalty', taker: t }; setHuman(t); g1.x = HL - 0.6; lab.focus = t;
+  } else if (name === 'freeKick') {
+    state.allAI = false; state.restart = { foul: true, x: HL - 9, z: 3.5, lastTeam: 1, victim: null }; restartPlay(); lab.focus = state.setPiece.taker;
+  } else if (name === 'corner') {
+    state.allAI = false; state.restart = { x: HL + 1, z: 6, endLine: true, lastTeam: 1 }; restartPlay(); lab.focus = state.setPiece.taker;
+  } else if (name === 'throwIn') {
+    state.allAI = false; state.restart = { x: 5, z: HW + 1, lastTeam: 1 }; restartPlay(); lab.focus = state.setPiece.taker;
+  } else if (name === 'waitPass') {
+    state.allAI = false; state.labHold = 1;
+    const c = red(2); c.x = -2; c.z = 0; c.fx = 1; giveBall(c); setHuman(c);
+    place(0, [[-9, -5], [-9, 5], [-2, 0], [3, 6]]); c.x = -2; c.z = 0; giveBall(c);
+    place(1, [[6, -3], [6, 4], [11, 0], [2, -7]]); lab.focus = red(3);
+  } else if (name === 'defBack') {
+    place(0, [[2, -6], [5, 5], [8, -2], [10, 3]]); place(1, [[-1, 0], [-6, -7], [-7, 7], [-12, 0]]);
+    const b = blue(0); b.fx = -1; giveBall(b); lab.focus = red(0);
+  } else if (name === 'sprint') {
+    state.allAI = false; state.labHold = 1;
+    const c = red(2); c.x = -8; c.z = 0; c.fx = 1; c.fz = 0; giveBall(c); setHuman(c); lab.focus = c;
+  }
+  if (state.allAI) for (const p of players) p.recvT = 0;
+  for (const b of panel.querySelectorAll('[data-sit]')) b.classList.toggle('on', b.dataset.sit === name);
+  $('lsHint').textContent = SIT_HINT[name] || '';
+  $('lsStop').textContent = 'Pausa';
+  updateCamera(0, true);
+  canvas.focus();
+}
+for (const b of panel.querySelectorAll('[data-sit]')) b.addEventListener('click', () => startSit(b.dataset.sit));
+$('lsAgain').addEventListener('click', () => lab.sit && startSit(lab.sit));
+$('lsStop').addEventListener('click', () => { lab.frozen = !lab.frozen; $('lsStop').textContent = lab.frozen ? 'Seguir' : 'Pausa'; });
+$('lsRate').addEventListener('input', e => { lab.rate = +e.target.value; $('lsRateO').textContent = fmt(lab.rate) + '×'; });
+$('lsCam').addEventListener('change', e => { lab.closeCam = e.target.checked; updateCamera(0, true); });
+
+// ---------- asignar animaciones ----------
+function buildMap() {
+  const box = $('lmList'); box.textContent = '';
+  for (const [group, list] of ROLES) {
+    const h = document.createElement('h3'); h.textContent = group; box.appendChild(h);
+    for (const [k, label, def] of list) {
+      const row = document.createElement('div'); row.className = 'role';
+      const lb = document.createElement('label'); lb.style.margin = '0';
+      const sp = document.createElement('span'); sp.textContent = label; lb.appendChild(sp);
+      const sel = document.createElement('select');
+      const none = document.createElement('option'); none.value = ''; none.textContent = def ? '— la de siempre: ' + (CLIP_INFO[def] || def) + ' —' : '— ninguna —'; sel.appendChild(none);
+      for (const c of Object.keys(CLIP_INFO)) if (RAW[c]) { const o = document.createElement('option'); o.value = c; o.textContent = CLIP_INFO[c]; sel.appendChild(o); }
+      sel.value = ANIM[k] && ANIM[k] !== def ? ANIM[k] : '';
+      sel.addEventListener('change', () => { ANIM[k] = sel.value || def; saveLab(); for (const p of players) if (p.anim) p.anim.key = ''; });
+      lb.appendChild(sel); row.appendChild(lb);
+      if (k === 'offSide' || k === 'offBack') {
+        const fl = document.createElement('label'); const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!FLIP[k];
+        cb.addEventListener('change', () => { FLIP[k] = cb.checked; saveLab(); });
+        fl.appendChild(cb); fl.append(k === 'offSide' ? ' Invertir el lado' : ' Espejar'); row.appendChild(fl);
+      }
+      box.appendChild(row);
+    }
+  }
+}
+$('lmCopy').addEventListener('click', () => {
+  const out = $('lmOut'), conf = { anim: {}, flip: FLIP, trim: TRIM };
+  for (const k in ANIM) if (ANIM[k] !== ROLE_DEF[k]) conf.anim[k] = ANIM[k];
+  out.value = JSON.stringify(conf); out.hidden = false; out.select();
+  const done = () => { $('lmMsg').textContent = 'Copiado. Pegámelo en el chat y lo dejo fijo en el juego.'; };
+  try { navigator.clipboard.writeText(out.value).then(done, () => { $('lmMsg').textContent = 'Copiá el texto de abajo y pegámelo en el chat.'; }); } catch (e) { $('lmMsg').textContent = 'Copiá el texto de abajo y pegámelo en el chat.'; }
+});
+$('lmReset').addEventListener('click', () => {
+  Object.assign(ANIM, ROLE_DEF); for (const k in FLIP) delete FLIP[k]; for (const k in TRIM) delete TRIM[k];
+  saveLab(); rebuildActions(); buildMap(); if (lab.v) viewClip(lab.v.name); $('lmMsg').textContent = 'Volvió todo a como estaba.';
+});
 requestAnimationFrame(frame);
-window.__game = { players, ball, state, camera, setHuman, shootPlaced, shootPower, pass, switchPlayer };
+window.__game = { players, ball, state, camera, setHuman, shootPlaced, shootPower, pass, switchPlayer, lab, ANIM, RAW, startSit, get human() { return human; }, gShot };
 })();
 </script>

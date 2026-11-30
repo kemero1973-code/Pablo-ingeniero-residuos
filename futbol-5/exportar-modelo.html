@@ -1,0 +1,42 @@
+<!doctype html><html><body>
+<script type="importmap">{"imports":{"three":"./three.module.js","three/addons/":"./jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+const L = new FBXLoader(), load = f => new Promise((ok, ko) => L.load('futbol/Futbol/' + encodeURIComponent(f), ok, undefined, ko));
+const CLIPS = { idle: 'Parado.fbx', run: 'Corriendo.fbx', kick: 'Patear.fbx', pass: 'Pase.fbx', slide: 'Barrida.fbx', fall: 'caida.fbx', rise: 'Levantarse.fbx',
+  gkIdle: 'Goalkeeper Idle.fbx', sidestep: 'Goalkeeper Sidestep.fbx', diveR: 'Goalkeeper Diving Save.fbx', diveL: 'Goalkeeper Diving Save (1).fbx', catch: 'Goalkeeper Catch.fbx', dropKick: 'Goalkeeper Drop Kick.fbx', throw: 'Goalie Throw.fbx', header: 'Header.fbx', headJump: 'Cabezazo.fbx',
+  fastRun: 'Fast Run.fbx', jog: 'Jog Forward.fbx', jogBack: 'Jog Backward.fbx', jogBackDiag: 'Jog Backward Diagonal.fbx', receive: 'Receive.fbx', powerShot: 'Tiro Fuerte.fbx',
+  scissor: 'Scissor Kick.fbx', penalty: 'Penal.fbx', transition: 'Transition.fbx', runOld: 'Pajaro Running.fbx', gkIdle2: 'Goalkeeper Idle (1).fbx', gkBlock: 'Goalkeeper Body Block.fbx',
+  gkBlock2: 'Goalkeeper Body Block (1).fbx', gkScoop: 'Goalkeeper Scoop.fbx', gkPass: 'Goalkeeper Pass.fbx', gkPlace: 'Goalkeeper Placing Ball.fbx', gkMiss: 'Goalkeeper Miss.fbx' };
+(async () => {
+  try {
+    const model = await load('Parado.fbx');
+    const clips = [];
+    for (const [name, f] of Object.entries(CLIPS)) {
+      const src = name === 'idle' ? model : await load(f);
+      const clip = src.animations.find(a => a.tracks.length).clone();
+      clip.name = name;
+      // algunos archivos de Mixamo nombran los huesos con otro prefijo (mixamorig1:, mixamorig9:...): se igualan al del modelo
+      const pre = (model.animations.find(a => a.tracks.length).tracks[0].name.match(/^(mixamorig\d*:)/) || [])[1];
+      if (pre) clip.tracks.forEach(tr => { tr.name = tr.name.replace(/^mixamorig\d*:/, pre); });
+      // huesos que el modelo no tiene (dedos, etc.): el exportador descarta la animación entera si quedan
+      const bones = new Set(); model.traverse(o => bones.add(o.name));
+      clip.tracks = clip.tracks.filter(tr => bones.has(tr.name.split('.')[0]));
+      if (name === 'fastRun') window.dbg = clip.tracks.slice(0, 3).map(t => t.name).concat(model.animations[0].tracks.slice(0, 2).map(t => t.name));
+      // anclar la cadera en el plano (el juego mueve al jugador); se conserva la altura
+      clip.tracks.forEach(tr => { if (/Hips\.position/.test(tr.name)) { const v = tr.values, x0 = v[0], z0 = v[2]; for (let k = 0; k < v.length; k += 3) { v[k] = x0; v[k + 2] = z0; } } });
+      clip.tracks = clip.tracks.filter(tr => !/\.scale$/.test(tr.name) && !(/\.position$/.test(tr.name) && !/Hips/.test(tr.name)));
+      clip.optimize();
+      clips.push(clip);
+    }
+    model.animations = [];
+    model.traverse(o => { if (o.isMesh) { o.material = new THREE.MeshStandardMaterial({ name: o.name, color: 0xffffff }); delete o.geometry.attributes.color; delete o.geometry.attributes.uv2; } });
+    new GLTFExporter().parse(model, glb => {
+      const bytes = new Uint8Array(glb); let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      window.out = { b64: btoa(s), size: bytes.length, clips: clips.map(c => c.name + ':' + c.duration.toFixed(2) + 's/' + c.tracks.length) };
+    }, e => { window.out = { error: String(e) }; }, { binary: true, animations: clips });
+  } catch (e) { window.out = { error: String(e.message || e), stack: String(e.stack).slice(0, 500) }; }
+})();
+</script></body></html>
