@@ -33,6 +33,11 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); t
 #score .blue { background: var(--blue); }
 #score .goals { padding: 4px 9px; font-size: 14px; min-width: 46px; text-align: center; }
 #clock { background: var(--hud-bg); color: var(--hud-text); border-radius: 6px; padding: 4px 8px; font-size: 13px; display: flex; align-items: center; }
+#pauseBtn { position: fixed; top: calc(4px + env(safe-area-inset-top, 0px)); right: calc(16px + env(safe-area-inset-right, 0px)); width: 34px; height: 28px; border-radius: 6px; border: 0; background: var(--hud-bg); color: var(--hud-text); font: 800 13px system-ui, sans-serif; cursor: pointer; z-index: 4; }
+#pauseBtn:focus-visible, #resume:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+#pauseBox { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(10, 14, 20, 0.45); color: var(--hud-text); font: 800 28px system-ui, sans-serif; letter-spacing: .06em; z-index: 4; }
+#pauseBox .box { background: var(--hud-bg); padding: 16px 26px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+#resume { font: 700 15px system-ui, sans-serif; padding: 10px 18px; border-radius: 6px; border: 0; background: var(--hud-text); color: var(--hud-bg); cursor: pointer; letter-spacing: 0; }
 #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--bg); color: var(--hud-text); font: 600 18px system-ui, sans-serif; z-index: 5; }
 #banner { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; pointer-events: none; color: var(--hud-text); font: 800 28px system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .06em; text-align: center; }
 #banner .box { background: var(--hud-bg); padding: 16px 26px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
@@ -46,6 +51,8 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); t
   <div id="score"><span class="team red">ROJO</span><span class="goals" id="goals">0 - 0</span><span class="team blue">AZUL</span></div>
   <div id="clock"><span id="time">00:00</span></div>
 </div>
+<button id="pauseBtn" type="button" aria-label="Pausa">II</button>
+<div id="pauseBox" hidden><div class="box"><span>PAUSA</span><button id="resume" type="button">Seguir</button></div></div>
 <div id="loading"><div class="box"><span>Cargando jugadores…</span></div></div>
 <div id="banner" hidden>
   <div class="box"><span id="banner-title">ENTRETIEMPO</span><span class="sub" id="banner-sub"></span><button id="again" type="button" hidden>Jugar de nuevo</button></div>
@@ -201,13 +208,29 @@ const nearWallMat = new THREE.MeshLambertMaterial({ color: 0xcfd5e2, transparent
 // ---------- Pelota ----------
 const ball = { shotT: 9, x: 0, y: BR, z: 0, vx: 0, vy: 0, vz: 0, owner: null, mesh: null };
 (function buildBall() {
-  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
-  const g = cv.getContext('2d');
-  for (let i = 0; i < 8; i++) for (let j = 0; j < 4; j++) {
-    g.fillStyle = (i + j) % 2 ? '#ffffff' : '#262c36';
-    g.fillRect(i * 32, j * 32, 32, 32);
+  // pelota clásica (icosaedro truncado): los pentágonos rodean los 12 vértices de un icosaedro y los
+  // hexágonos sus 20 caras. Cada punto de la esfera toma el color del centro más cercano; las costuras son
+  // los lugares donde dos centros quedan casi a la misma distancia.
+  const t = (1 + Math.sqrt(5)) / 2;
+  const V = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]]
+    .map(v => { const n = Math.hypot(...v); return v.map(c => c / n); });
+  const F = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+    [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]]
+    .map(f => { const c = [0, 1, 2].map(k => V[f[0]][k] + V[f[1]][k] + V[f[2]][k]); const n = Math.hypot(...c); return c.map(x => x / n); });
+  const C = V.map(v => [v, true]).concat(F.map(f => [f, false]));   // [centro, es pentágono]
+  const W = 512, Hh = 256, cv = document.createElement('canvas'); cv.width = W; cv.height = Hh;
+  const g = cv.getContext('2d'), img = g.createImageData(W, Hh);
+  for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
+    const lon = (x / W) * 2 * Math.PI, lat = Math.PI * (y / Hh);
+    const d = [-Math.cos(lon) * Math.sin(lat), Math.cos(lat), Math.sin(lon) * Math.sin(lat)];
+    let b1 = -2, b2 = -2, pent = false;
+    for (const [c, isP] of C) { const dot = d[0] * c[0] + d[1] * c[1] + d[2] * c[2]; if (dot > b1) { b2 = b1; b1 = dot; pent = isP; } else if (dot > b2) b2 = dot; }
+    const seam = b1 - b2 < 0.012, i = (y * W + x) * 4;
+    const v = seam ? 120 : pent ? 28 : 245;
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255;
   }
-  const m = new THREE.Mesh(new THREE.SphereGeometry(BR, 24, 16), new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(cv) }));
+  g.putImageData(img, 0, 0);
+  const m = new THREE.Mesh(new THREE.SphereGeometry(BR, 32, 20), new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(cv) }));
   m.castShadow = true;
   scene.add(m);
   ball.mesh = m;
@@ -538,7 +561,29 @@ function cornerKick(p, mode) {
   if (p.team === 0) setHuman(best);
 }
 
-function pass(p, lob) {
+// saque del arquero: al compañero más libre (sin rivales cerca ni en la línea del pase); rasante si la línea está
+// despejada y no es muy lejos, si no por el aire
+function gkDistribute(p) {
+  const opp = players.filter(q => q.team !== p.team);
+  let best = null, top = -1e9, lob = true;
+  for (const m of players) {
+    if (m.team !== p.team || m === p || m.gk) continue;
+    const dx = m.x - ball.x, dz = m.z - ball.z, D = Math.hypot(dx, dz) || 1;
+    let near = 9, lane = 9;
+    for (const q of opp) {
+      near = Math.min(near, Math.hypot(q.x - m.x, q.z - m.z));
+      const tt = clamp(((q.x - ball.x) * dx + (q.z - ball.z) * dz) / (D * D), 0, 1);
+      lane = Math.min(lane, Math.hypot(ball.x + dx * tt - q.x, ball.z + dz * tt - q.z));
+    }
+    const ground = lane > 2.2 && D < 18;
+    const sc = Math.min(near, 6) + (ground ? 1.5 : 0) + (m.x - p.x) * DIR[p.team] * 0.04 - (D > 24 ? 2 : 0);
+    if (sc > top) { top = sc; best = m; lob = !ground; }
+  }
+  if (!best) return pass(p, true);
+  pass(p, lob, best);
+}
+
+function pass(p, lob, forced) {
   const mates = players.filter(m => m.team === p.team && m !== p);
   let fx = p.fx, fz = p.fz;
   if (p.gk) { fx = DIR[p.team]; fz = 0; }
@@ -561,6 +606,7 @@ function pass(p, lob) {
   const gk = mates.find(m => m.gk);
   if (gk && !p.gk && look(gk).dot > 0.85 && !mates.some(m => !m.gk && look(m).dot > 0.7)) best = gk;
   if (!best) best = gk;
+  if (forced) best = forced;
   // apunta adonde está el receptor, con un adelanto según su propio movimiento
   // (después del pase el receptor va solo a cortar la pelota, así que no hace falta adivinar tu dirección)
   const rvx = best.vx * 0.5, rvz = best.vz * 0.5;
@@ -752,7 +798,7 @@ function aiTarget(p, dt, chaser) {
       return { x: p.x, z: p.z, s: 0 };
     }
     p.aiT -= dt;
-    if (p.gk) { pass(p, true); return { x: p.x, z: p.z, s: 0 }; }
+    if (p.gk) { gkDistribute(p); return { x: p.x, z: p.z, s: 0 }; }
     const gx = d * WX, dist = Math.hypot(gx - p.x, p.z);
     let tz = p.aiZ;
     const [opp, od] = nearestOpp(p);
@@ -1661,18 +1707,19 @@ function animateModel(p, dt) {
     if (L < 0.8) playAnim(p, 'idle', {}, 'dazed');                       // un empujón: queda parado un instante, no se cae
     else if (p.stun > L * 0.48) playAnim(p, 'fall', { once: true, dur: L * 0.52 }, 'fall');
     else playAnim(p, 'rise', { once: true, dur: L * 0.48 }, 'rise');
+  } else if (p.kickT > 0 && p.anim.key === 'windup' && (p.kickKind || 'shot') === 'shot') { /* sigue la misma patada que empezó al prepararse */
   } else if (p.kickT > 0) {
     const kind = p.kickKind || 'shot';
     const name = kind === 'header' ? (p.headHigh ? 'headJump' : 'header') : p.gk ? (kind === 'pass' ? 'throw' : 'dropKick') : (kind === 'pass' ? 'pass' : 'kick');
     playAnim(p, name, { once: true, dur: 0.4 }, 'k' + name + p.kickStamp);
-  } else if (p.windup > 0) playAnim(p, 'kick', { freeze: 0.05 }, 'charge');   // la computadora se perfila quieta; vos seguís corriendo mientras cargás
-  else if (holdsHands) playAnim(p, 'catch', { freeze: 0.68 }, 'hold');
+  } else if (p.windup > 0) playAnim(p, 'kick', { once: true, dur: 0.72 }, 'windup');   // la computadora se prepara: la patada se ve completa hasta el golpe
+  else if (holdsHands) playAnim(p, 'gkIdle', {}, 'hold');   // con la pelota en la mano sigue en movimiento (no una pose fija)
   else if (throwIn) playAnim(p, 'throw', { freeze: 0.05 }, 'throwHold');
   else if (p.jumpT > 0) playAnim(p, 'catch', { once: true, dur: 0.35 }, 'jump');
-  else if (sp > 0.6) {
+  else if (sp > (p.anim.key === 'run' || p.anim.key === 'sidestep' ? 0.35 : 0.9)) {   // margen: no salta entre correr y parado por diferencias chicas
     // el arquero se desplaza de costado con pasos laterales (la animación va hacia su izquierda; a la derecha, al revés)
     const lat = p.vx * -p.fz + p.vz * p.fx, fwd = p.vx * p.fx + p.vz * p.fz;
-    if (p.gk && Math.abs(lat) > Math.abs(fwd)) playAnim(p, 'sidestep', { speed: (lat > 0 ? -1 : 1) * clamp(Math.abs(lat) / 1.43, 0.5, 2.5) });
+    if (p.gk && Math.abs(lat) > Math.abs(fwd) * (p.anim.key === 'sidestep' ? 0.6 : 1.3)) playAnim(p, 'sidestep', { speed: (lat > 0 ? -1 : 1) * clamp(Math.abs(lat) / 1.43, 0.5, 2.5) });
     else playAnim(p, 'run', { speed: clamp(sp / 5.5, 0.55, 1.6) });
   }
   else playAnim(p, p.gk ? 'gkIdle' : 'idle');
@@ -1686,7 +1733,7 @@ function syncMeshes(dt) {
   // la pelota en las manos del arquero o arriba de la cabeza en el saque de banda
   const o = ball.owner;
   let by = ball.y;
-  if (o && o.gk && !ball.gkFeet) by = 0.75;
+  if (o && o.gk && !ball.gkFeet) by = 0.95;
   if (o && state.setPiece && state.setPiece.taker === o && state.setPiece.type === 'throwin') by = 1.35;
   ball.mesh.position.set(ball.x, by, ball.z);
 }
@@ -1696,8 +1743,17 @@ resize();
 updateCamera(0, true);
 let last = performance.now(), acc = 0;
 const H = 1 / 120;
+function setPaused(v) {
+  state.paused = v; document.getElementById('pauseBox').hidden = !v;
+  for (const k in keys) keys[k] = false;
+  if (!v) canvas.focus();
+}
+document.getElementById('pauseBtn').addEventListener('click', () => setPaused(!state.paused));
+document.getElementById('resume').addEventListener('click', () => setPaused(false));
+addEventListener('keydown', e => { if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat && !state.over) setPaused(!state.paused); });
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  let dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (state.paused) dt = 0;   // en pausa no avanza nada (ni el reloj ni las animaciones)
   acc += dt * TIME_SCALE;
   while (acc >= H) { step(H); acc -= H; }
   syncMeshes(dt);
