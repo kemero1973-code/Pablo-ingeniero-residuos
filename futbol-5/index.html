@@ -66,8 +66,8 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); t
 const L = 40, W = 25, HL = L / 2, HW = W / 2;      // líneas de la cancha
 const WX = HL, WZ = HW + 1.3, WR = 1.5;         // valla: en el fondo coincide con la línea (el arco va sobre la línea de gol)
 const GW = 4.2, GH = 2.4, GD = 1.8, POST = 0.12;     // arco: medio ancho, alto, profundidad
-const CUBE = 0.55, PR = 0.3;  // la mitad de lado: cada jugador ocupa un 25% del espacio de antes                          // jugador: lado del cubo, radio de colisión
-const BR = 0.16;                                      // radio de la pelota (32 cm de diámetro, acorde a jugadores de 1,3 m)
+const CUBE = 0.66, PR = 0.36;  // tamaño y radio de colisión de los jugadores (+20%)
+const BR = 0.19;                                      // radio de la pelota (38 cm de diámetro, +20%)
 const G = 20;                                        // gravedad (un poco arcade)
 const DRIBBLE = PR + BR + 0.12;
 
@@ -241,6 +241,7 @@ function buildRig(t, i, gk) {
   const shorts = lam(gk ? 0x1d2026 : (t === 0 ? 0xf2f2f2 : 0x22283a));
   const socks = lam(gk ? c.gkFront : c.front), shoe = lam(0x1b1b1b), hand = gk ? lam(0xf4f4f4) : skin;
   const root = new THREE.Group(), body = new THREE.Group();
+  body.scale.setScalar(1.2);   // +20%
   root.add(body);
   const legs = [], arms = [];
   for (const s of [-1, 1]) {            // piernas: pivote en la cadera
@@ -988,8 +989,8 @@ function step(dt) {
     if (state.pause <= 0) { document.getElementById('banner').hidden = true; kickoff(1); }   // el segundo tiempo lo saca el azul
   }
   const play = state.goalTimer <= 0 && state.out <= 0 && state.pause <= 0;
-  // reloj: corre en tiempo real mientras se juega
-  if (play) {
+  // reloj: corre en tiempo real mientras se juega; no arranca hasta que se hace el saque del medio
+  if (play && !(state.setPiece && state.setPiece.type === 'kickoff')) {
     state.clock += (dt / TIME_SCALE) / 60 * CLOCK_RATE;
     if (state.clock >= 90) {   // 2 minutos corridos, sin entretiempo
       state.clock = 90; state.over = true; state.charging = false;
@@ -1011,12 +1012,6 @@ function step(dt) {
     state.gkHold += dt / TIME_SCALE;
     if (state.gkHold >= 6) { state.charging = false; pass(human, true); }
   } else state.gkHold = 0;
-  // pelota parada tuya: si no sacás en 4 segundos, sale sola (así el juego nunca queda esperando)
-  const spw = state.setPiece;
-  if (play && spw && spw.taker === human && ball.owner === human && spw.type !== 'goalkick') {
-    spw.wait = (spw.wait || 0) + dt / TIME_SCALE;
-    if (spw.wait > 4) { state.charging = false; pass(human, spw.type === 'corner'); }
-  }
   // cuando el arquero ya sacó, el control vuelve a un jugador de campo
   if (play && human.gk && ball.owner !== human) setHuman(chasers[0]);
   // cambio automático de jugador cuando el rojo no tiene la pelota
@@ -1431,7 +1426,7 @@ scene.add(humanRing);
 // ---------- Modelo 3D (Blender/ZBrush + Mixamo) ----------
 // jugador.glb: el modelo con sus piezas (Pajaro, Pelo, Remera, Pantalon, Medias, Botines) y las animaciones.
 // Mientras carga (o si no se puede cargar) se ven los muñecos armados por código.
-const MODEL_H = 1.3;   // altura del jugador en metros
+const MODEL_H = 1.56;  // altura del jugador en metros (+20%)
 // tramos útiles de cada animación (cuadros a 30 por segundo)
 const SEG = { kick: [14, 32], pass: [16, 32], slide: [6, 35], fall: [11, 27], rise: [33, 50], diveR: [22, 54], diveL: [22, 57],
   catch: [4, 25], dropKick: [58, 78], throw: [45, 64] };
