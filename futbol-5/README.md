@@ -36,8 +36,11 @@ Shift, Espacio/J y K siguen funcionando como alternativa.
 - Partido de 4 minutos (el reloj marca 90'), marcador arriba.
 - Comba al patear de costado (palo según hacia dónde mirás; flecha arriba/abajo justo después de patear cambia el palo).
 - Arquero con IA: achica, sale a los pies, atajada en dos tiempos, estirada, se adelanta cuando la jugada está en campo rival, regla de los 6 segundos con tu arquero.
-- Pelota parada: saque del medio (solo pase), saque de arco, córner y saque de banda.
-- Equipo ordenado: al atacar uno acompaña y dos cuidan la mitad; al defender uno presiona, otro marca y otro cubre.
+- Pelota parada: saque del medio (solo pase), saque de arco, córner, saque de banda y tiro libre.
+- Falta: barrida de atrás que pega en el jugador (no en la pelota) → tiro libre.
+- De primera: Pase o Tiro apretado antes de recibir se ejecuta apenas llega la pelota (toque, doble o sostenido).
+- Al cambiar de jugador, el nuevo va solo hacia la pelota medio segundo antes de tomar el control.
+- Equipo ordenado: al atacar uno acompaña y dos cuidan la mitad (y se desmarcan buscando la línea de pase libre); al defender uno presiona, otro marca y otro cubre. Los que están lejos de la jugada solo se reacomodan cuando su lugar cambia de verdad.
 
 ## Valores para ajustar (al principio del script)
 
