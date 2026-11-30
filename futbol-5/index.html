@@ -293,7 +293,7 @@ function setHuman(p, allowGK) {
 human.bodyMat.color.setHex(COLORS[0].human);
 
 const state = { manualT: 0, gkHold: 0, clock: 0, half: 1, pause: 0, over: false, setPiece: null, support: [null, null], goalTimer: 0, out: 0, restart: null, score: [0, 0], charging: false, charge: 0, passing: false };
-const TIME_SCALE = 0.64;   // velocidad general del juego (1 = original)
+const TIME_SCALE = 0.736;   // velocidad general del juego (1 = original)
 const CARRY = 0.88;       // con la pelota se corre un 12% más lento, para que el defensor pueda alcanzar
 const SPEED = 0.8;        // multiplicador general de velocidad de los jugadores
 const RUN_AT = 0.85;      // joystick: desde el 85% del recorrido se corre a fondo
@@ -915,7 +915,16 @@ function ballBounds() {
       ball.x += h.nx * h.pen; ball.z += h.nz * h.pen;
       bounceBall(h.nx, 0, h.nz, 0.7);
     }
-    if (ax > WX && mouth) ball.inGoal = true;
+    // es gol solo si cruza la línea por la boca (entre los palos y debajo del travesaño), no si cae desde arriba o entra por un costado
+    if (ax > WX && mouth && !(ball.prevAX > WX + 0.02)) ball.inGoal = true;
+    // por fuera, la red (techo, costados y fondo) es sólida: la pelota rebota
+    else if (ax > WX && ax < WX + GD + BR && Math.abs(ball.z) < GW + BR && ball.y < GH + BR) {
+      const pr = GH + BR - ball.y, ps = GW + BR - Math.abs(ball.z), pb = WX + GD + BR - ax, m = Math.min(pr, ps, pb);
+      if (m === pr) { ball.y = GH + BR; if (ball.vy < 0) ball.vy *= -0.3; ball.vx *= 0.7; ball.vz *= 0.7; }
+      else if (m === ps) { const sz = Math.sign(ball.z) || 1; ball.z = sz * (GW + BR); if (ball.vz * sz < 0) ball.vz *= -0.3; }
+      else { ball.x = sx * (WX + GD + BR); if (ball.vx * sx < 0) ball.vx *= -0.3; }
+      ball.ct = 0;
+    }
   }
   for (const s of [-1, 1]) {
     const x = s * WX;
@@ -1418,6 +1427,7 @@ function step(dt) {
     ball.vy -= G * dt;
     ball.shotT = (ball.shotT || 0) + dt;
     if (ball.ct > 0) { ball.ct -= dt; ball.vx += ball.cx * dt; ball.vz += ball.cz * dt; }   // comba
+    ball.prevAX = Math.abs(ball.x);   // para saber si cruzó la línea de gol por la boca
     ball.x += ball.vx * dt; ball.y += ball.vy * dt; ball.z += ball.vz * dt;
     if (ball.y < BR) {
       ball.y = BR;
