@@ -8,7 +8,7 @@ Abrí `index.html` desde un servidor web (por ejemplo `python3 -m http.server` d
 
 `jugador.glb` tiene el modelo (piezas `Pajaro`, `Pelo`, `Remera`, `Pantalon`, `Medias`, `Botines`) y las 33 animaciones de los FBX de la carpeta `Futbol/` de la rama principal. Los colores de cada pieza los pone el juego.
 
-`exportar-modelo.html` es la herramienta que arma el GLB: carga los FBX con FBXLoader (three 0.160), fija la cadera en el lugar, iguala los nombres de los huesos y exporta con GLTFExporter. Espera los FBX en `futbol/Futbol/` y three en `./three.module.js` y `./jsm/`, servidos por un servidor web local.
+`../herramientas/exportar-modelo.html` (fuera de la carpeta publicada) es la herramienta que arma el GLB: carga los FBX con FBXLoader (three 0.160), fija la cadera en el lugar, iguala los nombres de los huesos y exporta con GLTFExporter. Espera los FBX en `futbol/Futbol/` y three en `./three.module.js` y `./jsm/`, servidos por un servidor web local.
 
 ## Penal y tiro libre
 

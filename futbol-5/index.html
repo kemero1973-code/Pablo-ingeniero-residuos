@@ -1,6 +1,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Cancha 5v5</title>
+<title>Fútbol 5</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#1f2833">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Fútbol 5">
 <style>
 /* Prototipo a pantalla completa: un canvas 3D con la cámara de costado elevada. Colores planos. */
 :root {
@@ -71,6 +79,8 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); t
 #labPanel .role span { display: block; font-size: 13px; margin-bottom: 3px; }
 #labPanel textarea { width: 100%; box-sizing: border-box; height: 110px; font: 12px ui-monospace, monospace; background: #0f151d; color: var(--hud-text); border: 1px solid #3a4656; border-radius: 6px; }
 @media (max-width: 700px) { #labPanel { top: auto; height: 46vh; width: 100%; padding-top: 10px; } #labPanel.min { height: auto; } }
+#rotate { display: none; position: fixed; inset: 0; z-index: 9; align-items: center; justify-content: center; background: var(--bg); color: var(--hud-text); font: 600 18px/1.4 system-ui, sans-serif; text-align: center; padding: 24px; }
+@media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex; } }
 #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--bg); color: var(--hud-text); font: 600 18px system-ui, sans-serif; z-index: 5; }
 #banner { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; pointer-events: none; color: var(--hud-text); font: 800 28px system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .06em; text-align: center; }
 #banner .box { background: var(--hud-bg); padding: 16px 26px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
@@ -160,6 +170,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); t
   </aside>
 </div>
 <div id="pauseBox" hidden><div class="box"><span>PAUSA</span><button id="resume" type="button">Seguir</button></div></div>
+<div id="rotate"><div>Girá el celular<br>para jugar en horizontal</div></div>
 <div id="loading"><div class="box"><span>Cargando jugadores…</span></div></div>
 <div id="banner" hidden>
   <div class="box"><span id="banner-title">ENTRETIEMPO</span><span class="sub" id="banner-sub"></span><button id="again" type="button" hidden>Jugar de nuevo</button></div>
@@ -2498,6 +2509,8 @@ $('lmReset').addEventListener('click', () => {
   Object.assign(ANIM, ROLE_DEF); for (const k in FLIP) delete FLIP[k]; for (const k in TRIM) delete TRIM[k];
   saveLab(); rebuildActions(); buildMap(); if (lab.v) viewClip(lab.v.name); $('lmMsg').textContent = 'Volvió todo a como estaba.';
 });
+// instalable: se guarda en el celular y abre sin internet (solo cuando se publica en una web propia)
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 requestAnimationFrame(frame);
 window.__game = { players, ball, state, camera, setHuman, shootPlaced, shootPower, pass, switchPlayer, lab, ANIM, RAW, startSit, get human() { return human; }, gShot };
 })();
