@@ -530,7 +530,7 @@ if (matchMedia('(pointer: coarse)').matches) {
 }
 
 // ---------- Acciones ----------
-function release(p) { ball.byHead = false; ball.penT = 0; p.kickFeet = p.gk && !!ball.gkFeet; p.kickSet = state.setPiece && state.setPiece.taker === p ? state.setPiece.type : null; p.kickPower = false; p.kickT = 0.28; p.kickKind = 'shot'; p.kickStamp = (p.kickStamp || 0) + 1; ball.shotT = 0; ball.shotDist = Math.hypot(DIR[p.team] * WX - p.x, p.z); ball.owner = null; ball.last = p; p.cd = 0.35; ball.y = BR + 0.02; ball.ct = 0; ball.gkFeet = false; ball.curl = null; ball.passTo = null; }
+function release(p) { p.preKick = null; ball.byHead = false; ball.penT = 0; p.kickFeet = p.gk && !!ball.gkFeet; p.kickSet = state.setPiece && state.setPiece.taker === p ? state.setPiece.type : null; p.kickPower = false; p.kickT = 0.28; p.kickKind = 'shot'; p.kickStamp = (p.kickStamp || 0) + 1; ball.shotT = 0; ball.shotDist = Math.hypot(DIR[p.team] * WX - p.x, p.z); ball.owner = null; ball.last = p; p.cd = 0.35; ball.y = BR + 0.02; ball.ct = 0; ball.gkFeet = false; ball.curl = null; ball.passTo = null; }
 
 // ---------- Efecto (comba) ----------
 // ángulo entre hacia dónde mira el jugador y el arco: de frente = empeine (derecho); de costado = cara interna (comba)
@@ -681,6 +681,11 @@ function cornerKick(p, mode) {
 }
 
 // pase de la computadora: elige un compañero libre y con la línea de pase despejada (si está tapada, por arriba)
+function aiKickLater(p, fn, to) {
+  if (p.pendingKick) return;
+  p.pendingKick = { fn, to, t: 0.2 };
+  p.preKick = { kind: 'pass', t: 0.45, stamp: (p.kickStamp || 0) + 1 };
+}
 function aiPassChoice(p) {
   const opp = players.filter(q => q.team !== p.team);
   let best = null, top = -1e9;
@@ -749,6 +754,7 @@ function pass(p, lob, forced) {
   if (gk && !p.gk && look(gk).dot > 0.85 && !mates.some(m => !m.gk && look(m).dot > 0.7)) best = gk;
   if (!best) best = gk;
   if (forced) best = forced;
+  if (best) { const bx = best.x - p.x, bz = best.z - p.z, bn = Math.hypot(bx, bz); if (bn > 0.5) { p.fx = bx / bn; p.fz = bz / bn; } }   // mira hacia el compañero al pasar
   // apunta adonde está el receptor, con un adelanto según su propio movimiento
   // (después del pase el receptor va solo a cortar la pelota, así que no hace falta adivinar tu dirección)
   const rvx = best.vx * 0.5, rvz = best.vz * 0.5;
@@ -926,7 +932,14 @@ function aiTarget(p, dt, chaser) {
   const ownX = -d * WX;
   const teamHas = ball.owner && ball.owner.team === p.team;
   if (ball.owner === p) {
-    if (p.hold > 0) return { x: p.x, z: p.z, s: 0 };
+    if (p.hold > 0 || p.stun > 0 || p.saveT > 0) return { x: p.x, z: p.z, s: 0 };   // caído, aturdido o terminando la atajada: espera
+    if (p.pendingKick) {   // preparando el pase: gira hacia el compañero y el pie le pega justo al salir la pelota
+      const k = p.pendingKick;
+      if (k.to) { const tx = k.to.x - p.x, tz = k.to.z - p.z, n = Math.hypot(tx, tz) || 1, kk = Math.min(1, dt * 12), nx = p.fx + (tx / n - p.fx) * kk, nz = p.fz + (tz / n - p.fz) * kk, m2 = Math.hypot(nx, nz) || 1; p.fx = nx / m2; p.fz = nz / m2; }
+      k.t -= dt;
+      if (k.t <= 0) { p.pendingKick = null; k.fn(); }
+      return { x: p.x + p.fx, z: p.z + p.fz, s: 2 };
+    }
     if (state.setPiece && state.setPiece.taker === p && !p.gk) {
       if (state.setPiece.type === 'penalty') {
         state.penAim = { l: [-1, 0, 1][Math.floor(Math.random() * 3)], h: Math.random() < 0.3 ? 1 : 0 };
@@ -971,7 +984,7 @@ function aiTarget(p, dt, chaser) {
     } else if (p.aiT <= 0) {
       p.aiT = rand(0.5, 1.1);
       const ch = aiPassChoice(p);
-      if (ch && ((od < 3.2 && Math.random() < 0.6) || (Math.random() < 0.12 && ch.score > 2))) pass(p, ch.lob, ch.mate);
+      if (ch && ((od < 3.2 && Math.random() < 0.6) || (Math.random() < 0.12 && ch.score > 2))) aiKickLater(p, () => pass(p, ch.lob, ch.mate), ch.mate);
       p.aiZ = rand(-5, 5);
     }
     return { x: gx, z: clamp(tz, -HW + 1, HW - 1), s: 6.6 };
@@ -1463,6 +1476,8 @@ function step(dt) {
 
   for (const p of players) {
     if (p.preKick) { p.preKick.t -= dt; if (p.preKick.t <= 0) p.preKick = null; }
+    if (p.pendingKick && ball.owner !== p) p.pendingKick = null;
+    if (p.preKick && ball.owner !== p && !(p === human && state.oneTouch) && !(p.kickT > 0)) p.preKick = null;   // perdió la pelota: la pierna vuelve
     p.saveT -= dt; p.cd -= dt; p.stun -= dt; p.jumpT -= dt; p.kickT -= dt; p.cutCd -= dt; p.cutT -= dt; p.stopT -= dt; p.stopCd -= dt; p.wrongT -= dt; p.slideCd -= dt; p.recvT -= dt; p.hold -= dt;
     let tvx = 0, tvz = 0;
     if (lab.on && state.labHold === p.team && !p.gk && ball.owner !== p) { p.vx = p.vz = 0; continue; }   // laboratorio: ese equipo queda quieto
@@ -1544,7 +1559,7 @@ function step(dt) {
       if (oppGK && p.x * DIR[p.team] > GK_BOX && Math.abs(p.z) < 10) { tvx = -DIR[p.team] * 7.2; tvz = 0; }
       if (play) {
         const es = readGesture(gShot, dt), ep = readGesture(gPass, dt);
-        const has = ball.owner === p;
+        const has = ball.owner === p && !(p.stun > 0);   // caído o aturdido: no puede patear
         // Tiro — sin pelota: barrida (arquero: estirada). Con pelota: toque, doble toque o sostenido
         // si te viene un pase de un compañero, Tiro = pegarle de primera (no barrida)
         const incoming = !ball.owner && ball.last && ball.last.team === p.team && ball.last !== p && (p.recvT > 0 || ball.passTo === p);
@@ -1557,7 +1572,7 @@ function step(dt) {
           if (headable(p)) { doHeader(p, state.headBuf.kind); state.headBuf = null; state.oneTouch = null; }
           else if (state.headBuf.t <= 0 || ball.owner) state.headBuf = null;
         }
-        const startPre = kind => { if (has && !isSpot(p) && !(state.setPiece && state.setPiece.taker === p)) p.preKick = { kind, t: 0.45, stamp: (p.kickStamp || 0) + 1 }; };
+        const startPre = kind => { if (has && !isSpot(p) && !(state.setPiece && state.setPiece.taker === p && state.setPiece.type === 'throwin') && !(p.gk && !ball.gkFeet)) p.preKick = { kind, t: 0.45, stamp: (p.kickStamp || 0) + 1 }; };
         if (es === 'press' && gShot.owned) startPre('shot');
         if (ep === 'press' && gPass.owned) startPre('pass');
         if (es === 'hold' || ep === 'hold') p.preKick = null;   // sostenido: se carga y la patada sale al soltar
@@ -1707,12 +1722,13 @@ function step(dt) {
     if (p === human && state.charging && (Math.abs(tvx) + Math.abs(tvz)) > 0.1) {
       const n = Math.hypot(tvx, tvz); p.fx = tvx / n; p.fz = tvz / n;
     }
-    if (p.gk && p.dive <= 0 && !(ball.owner === p && ball.gkFeet)) {   // como mucho 75° respecto del frente: nunca de cara a su arco
+    if (p.gk) {   // como mucho 75° respecto del frente: nunca de cara a su arco (tampoco al tirarse ni con la pelota en los pies)
       const dd = DIR[p.team]; let a = Math.atan2(p.fz, p.fx * dd);
       if (Math.abs(a) > 1.3) { a = Math.sign(a) * 1.3; p.fx = Math.cos(a) * dd; p.fz = Math.sin(a); }
     }
     p.x += p.vx * dt; p.z += p.vz * dt;
     const spk = state.setPiece;
+    if (!(spk && spk.taker === p && spk.type === 'throwin')) p.z = clamp(p.z, -(HW + 0.3), HW + 0.3);   // no pisa la franja junto a la valla
     if (spk && spk.type !== 'kickoff' && spk.taker.team !== p.team && !p.gk) {   // pelota parada: el rival no entra en la distancia
       const g = spk.type === 'throwin' ? 4.5 : 5, ex = p.x - ball.x, ez = p.z - ball.z, ed = Math.hypot(ex, ez) || 1;
       if (ed < g) { p.x = ball.x + ex / ed * g; p.z = ball.z + ez / ed * g; }
@@ -1959,7 +1975,10 @@ function animatePlayer(p, dt) {
   else if (p.stun > 0.1) { tiltZ = -1.35; y = 0.14; leg[0] = leg[1] = 0; arm[0] = arm[1] = 2.6; }   // caído
   const jump = p.jumpT > 0 ? Math.sin(Math.PI * p.jumpT / 0.35) * p.jumpY : 0;
   r.root.position.set(p.x, 0, p.z);
-  r.root.rotation.set(0, Math.atan2(-p.fz, p.fx), 0);
+  const yaw = Math.atan2(-p.fz, p.fx);
+  if (p.visYaw === undefined || p.dive > 0 || p.slide > 0) p.visYaw = yaw;
+  else { let dy = yaw - p.visYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); const mx = 14 * dt * TIME_SCALE; p.visYaw += clamp(dy, -mx, mx); }   // como mucho ~800° por segundo
+  r.root.rotation.set(0, p.visYaw, 0);
   r.body.position.y = y + jump;
   r.body.rotation.set(tiltX, 0, tiltZ);
   for (let i = 0; i < 2; i++) {
@@ -1991,7 +2010,7 @@ const CLIP_INFO = {
 // cada momento del juego y la animación que usa ('' = ninguna: se mantiene el comportamiento de siempre)
 const ROLES = [
   ['Jugador', [
-    ['idle', 'Parado', 'idle'], ['run', 'Correr', 'run'], ['sprint', 'Correr con sprint', 'run'],
+    ['idle', 'Parado', 'idle'], ['walk', 'Moverse despacio', 'jog'], ['run', 'Correr', 'run'], ['sprint', 'Correr con sprint', 'run'],
     ['offSide', 'Sin pelota: de costado mirando la pelota', 'jogBackDiag'], ['offBack', 'Sin pelota: retroceder mirando la pelota', 'jogBack'],
     ['receive', 'Recibir un pase', ''], ['pass', 'Pase', 'pass'], ['kick', 'Tiro', 'kick'], ['powerShot', 'Tiro fuerte (mantener D)', 'kick'],
     ['header', 'Cabezazo bajo', 'header'], ['headJump', 'Cabezazo en salto', 'headJump'],
@@ -2093,8 +2112,12 @@ function playAnim(p, name, { once = false, dur = 0, freeze = -1, speed = 1 } = {
     if (A.cur && A.cur !== act) { act.crossFadeFrom(A.cur, 0.12, false); }
     act.play();
     A.cur = act; A.key = key;
-  } else if (!once && freeze < 0) act.timeScale = speed;
+  } else if (!once && freeze < 0) {   // suave: el ritmo cambia en ~0,1 s (al cambiar de sentido, enseguida)
+    if (Math.sign(speed) !== Math.sign(act.timeScale)) act.timeScale = speed;
+    else act.timeScale += (speed - act.timeScale) * (1 - Math.exp(-animDt * 14));
+  }
 }
+let animDt = 1 / 60;
 // ¿la pelota toca al arquero? manos (con un poco de margen) o cuerpo, en la pose que tiene en ese momento
 const _gv = new THREE.Vector3();
 function gkTouch(p) {
@@ -2114,6 +2137,19 @@ function backpedal(p, sp, dt) {
   p.backT = (p.backT || 0) + dt;
   return p.backT < BACK_T;
 }
+// animación para desplazarse: según la velocidad y hacia dónde va respecto de hacia dónde mira. Devuelve si va espejada.
+const JOG_SP = 2.4;   // velocidad (m/s) que corresponde al trote a ritmo normal
+function moveAnim(p, sp) {
+  const A = ANIM, key = p.anim.key;
+  const lat = p.vx * -p.fz + p.vz * p.fx, fwd = p.vx * p.fx + p.vz * p.fz;
+  if (p.gk && Math.abs(lat) > Math.abs(fwd) * (key === 'side' ? 0.6 : 1.3)) { playAnim(p, A.gkSide, { speed: (lat > 0 ? -1 : 1) * clamp(Math.abs(lat) / 1.43, 0.5, 4) }, 'side'); return false; }
+  if (A.offBack && fwd < (key === 'offBack' ? -0.15 : -0.3) * sp && sp < (p.gk ? 7.5 : 5.5)) { playAnim(p, p.gk && A.gkBack ? A.gkBack : A.offBack, { speed: clamp(sp / 2.2, 0.5, 2) }, 'offBack'); return !p.gk && !!FLIP.offBack; }   // de espaldas
+  if (!p.gk && A.offSide && Math.abs(lat) > Math.abs(fwd) * 1.2 && sp < 5) { playAnim(p, A.offSide, { speed: clamp(sp / 2.2, 0.5, 2) }, 'offSide'); return (lat < 0) !== !!FLIP.offSide; }   // de costado
+  if (sp > 6.4 && A.sprint !== A.run) { playAnim(p, A.sprint, { speed: clamp(sp / 8.2, 0.7, 1.5) }, 'sprint'); return false; }
+  if (A.walk && sp < (key === 'jog' ? 3.0 : 2.5)) { playAnim(p, A.walk, { speed: clamp(sp / JOG_SP, 0.45, 1.35) }, 'jog'); return false; }   // despacio: trote (no corre en el lugar)
+  playAnim(p, A.run, { speed: clamp(sp / 5.5, 0.55, 1.6) }, 'run');
+  return false;
+}
 // sin la pelota, sin apuro y sin ir a buscarla: mira la pelota (solo si hay animaciones para moverse de costado o hacia atrás)
 function watchBall(p, sp) {
   if (!ANIM.offSide && !ANIM.offBack) return false;
@@ -2123,6 +2159,7 @@ function watchBall(p, sp) {
   return sp < 3.6 || (p.tgtD || 99) < 7;   // sin apuro, o acomodándose cerca de su lugar
 }
 function animateModel(p, dt) {
+  animDt = dt * TIME_SCALE;
   const sp = Math.hypot(p.vx, p.vz), sps = state.setPiece, A = ANIM;
   const holdsHands = ball.owner === p && p.gk && !ball.gkFeet;
   const throwIn = sps && sps.taker === p && sps.type === 'throwin';
@@ -2134,7 +2171,7 @@ function animateModel(p, dt) {
     const r = p.runUp, nm = r.role && A[r.role];
     if (nm && p.anim.actions[nm]) playAnim(p, nm, { once: true, dur: p.anim.actions[nm].getClip().duration }, 'ru' + r.stamp);
     else playAnim(p, A.run, { speed: 0.9 }, 'run');
-  } else if (p.saveT > 0 && A[p.saveRole]) playAnim(p, A[p.saveRole], { once: true, dur: p.saveDur }, 'save' + p.saveStamp);
+  } else if (p.saveT > 0 && A[p.saveRole] && !(p.anim.key === 'save' + p.saveStamp && !p.anim.cur.isRunning())) playAnim(p, A[p.saveRole], { once: true, dur: p.saveDur }, 'save' + p.saveStamp);
   else if (p.dive > 0) {
     const right = (p.diveX * -p.fz + p.diveZ * p.fx) > 0;   // lado de la estirada respecto de hacia dónde mira
     playAnim(p, right ? A.gkDiveR : A.gkDiveL, { once: true, dur: (p.diveDur || 0.4) + 0.45 }, 'dive' + p.diveDur);
@@ -2147,9 +2184,8 @@ function animateModel(p, dt) {
     else if (p.stun > L * 0.48) playAnim(p, A.fall, { once: true, dur: L * 0.52 }, 'fall');
     else playAnim(p, A.rise, { once: true, dur: L * 0.48 }, 'rise');
   } else if (p.gk && A.gkMiss && state.goalTimer > 0 && state.nextKick === p.team) playAnim(p, A.gkMiss, { once: true, dur: 2 }, 'miss');
-  else if (p.kickT > 0 && p.anim.key.startsWith('ru')) { /* la animación con carrera sigue hasta el final */ }
-  else if (p.kickT > 0 && p.anim.key.startsWith('pre')) { /* la patada empezó al apretar: sigue */ }
-  else if (p.kickT > 0 && p.anim.key === 'windup' && (p.kickKind || 'shot') === 'shot') { /* sigue la misma patada que empezó al prepararse */
+  else if (p.kickT > 0 && /^(ru|pre|windup|k)/.test(p.anim.key)) {   // la patada que ya empezó sigue; si terminó, vuelve a moverse
+    if (!(p.anim.cur && p.anim.cur.isRunning()) && sp > 0.9) mirror = moveAnim(p, sp);
   } else if (p.kickT > 0) {
     const kind = p.kickKind || 'shot';
     const name = kind === 'header' ? (p.headHigh ? A.headJump : A.header)
@@ -2157,7 +2193,7 @@ function animateModel(p, dt) {
       : kind === 'pass' ? A.pass : p.kickPower ? A.powerShot : A.kick;
     playAnim(p, name, { once: true, dur: name === A.gkShort ? 0.6 : 0.42 }, 'k' + name + p.kickStamp);
   } else if (p.windup > 0 && p.windup <= contactTime('kickWind') + 0.02) playAnim(p, 'kickWind', { once: true, dur: p.anim.actions.kickWind ? p.anim.actions.kickWind.getClip().duration : 0.9 }, 'windup');   // la computadora: el toque del pie coincide con el remate
-  else if (p.preKick && p.preKick.t > 0) {   // vos: apenas apretás, la pierna va atrás; el toque coincide con la salida de la pelota
+  else if (p.preKick && p.preKick.t > 0 && !(p.anim.key === 'pre' + p.preKick.stamp && !p.anim.cur.isRunning())) {   // vos: apenas apretás, la pierna va atrás; el toque coincide con la salida de la pelota
     const nm = p.preKick.kind === 'pass' ? 'passWind' : 'kickWind', act = p.anim.actions[nm];
     if (act) playAnim(p, nm, { once: true, dur: act.getClip().duration * 0.2 / contactTime(nm) }, 'pre' + p.preKick.stamp);
   }
@@ -2165,15 +2201,7 @@ function animateModel(p, dt) {
   else if (holdsHands) playAnim(p, A.gkHold, {}, 'hold');   // con la pelota en la mano sigue en movimiento (no una pose fija)
   else if (throwIn) playAnim(p, A.throwIn, { freeze: 0.05 }, 'throwHold');
   else if (p.recvAnim > 0 && ball.owner === p) playAnim(p, A.receive, { once: true, dur: 0.45 }, 'recv' + p.recvStamp);
-  else if (sp > (/^(run|side|sprint|off)/.test(p.anim.key) ? 0.35 : 0.9)) {   // margen: no salta entre correr y parado por diferencias chicas
-    const lat = p.vx * -p.fz + p.vz * p.fx, fwd = p.vx * p.fx + p.vz * p.fz;
-    if (p.gk && Math.abs(lat) > Math.abs(fwd) * (p.anim.key === 'side' ? 0.6 : 1.3)) playAnim(p, A.gkSide, { speed: (lat > 0 ? -1 : 1) * clamp(Math.abs(lat) / 1.43, 0.5, 2.5) }, 'side');
-    else if (p.gk && A.gkBack && fwd < -0.5 * sp) playAnim(p, A.gkBack, { speed: clamp(sp / 2.2, 0.6, 1.8) }, 'offBack');   // el arquero retrocede de frente
-    else if ((p.watch || (p.backT > 0 && p.backT < BACK_T)) && A.offBack && fwd < -0.6 * sp) { playAnim(p, A.offBack, { speed: clamp(sp / 2.2, 0.5, 1.6) }, 'offBack'); mirror = !!FLIP.offBack; }
-    else if (p.watch && A.offSide && Math.abs(lat) > Math.abs(fwd)) { playAnim(p, A.offSide, { speed: clamp(sp / 2.2, 0.5, 1.6) }, 'offSide'); mirror = (lat < 0) !== !!FLIP.offSide; }
-    else if (sp > 6.4 && A.sprint !== A.run) playAnim(p, A.sprint, { speed: clamp(sp / 8.2, 0.7, 1.5) }, 'sprint');
-    else playAnim(p, A.run, { speed: clamp(sp / 5.5, 0.55, 1.6) }, 'run');
-  }
+  else if (sp > (/^(run|side|sprint|off|jog)/.test(p.anim.key) ? 0.35 : 0.9)) mirror = moveAnim(p, sp);
   else playAnim(p, p.gk ? A.gkIdle : A.idle, {}, p.gk ? 'gkIdle' : 'idle');
   p.anim.holder.scale.z = mirror ? -1 : 1;   // espejo: el modelo mira a +x, su costado es z
   const jump = p.jumpT > 0 ? Math.sin(Math.PI * p.jumpT / 0.35) * p.jumpY : 0;
