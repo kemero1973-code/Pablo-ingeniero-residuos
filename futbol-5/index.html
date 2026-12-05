@@ -530,7 +530,7 @@ if (matchMedia('(pointer: coarse)').matches) {
 }
 
 // ---------- Acciones ----------
-function release(p) { p.preKick = null; ball.byHead = false; ball.penT = 0; p.kickFeet = p.gk && !!ball.gkFeet; p.kickSet = state.setPiece && state.setPiece.taker === p ? state.setPiece.type : null; p.kickPower = false; p.kickT = 0.28; p.kickKind = 'shot'; p.kickStamp = (p.kickStamp || 0) + 1; ball.shotT = 0; ball.shotDist = Math.hypot(DIR[p.team] * WX - p.x, p.z); ball.owner = null; ball.last = p; p.cd = 0.35; ball.y = BR + 0.02; ball.ct = 0; ball.gkFeet = false; ball.curl = null; ball.passTo = null; }
+function release(p) { if (p.swing && !p.swing.done) p.swing = null; ball.byHead = false; ball.penT = 0; p.kickFeet = p.gk && !!ball.gkFeet; p.kickSet = state.setPiece && state.setPiece.taker === p ? state.setPiece.type : null; p.kickPower = false; p.kickT = 0.28; p.kickKind = 'shot'; p.kickStamp = (p.kickStamp || 0) + 1; ball.shotT = 0; ball.shotDist = Math.hypot(DIR[p.team] * WX - p.x, p.z); ball.owner = null; ball.last = p; p.cd = 0.35; ball.y = BR + 0.02; ball.ct = 0; ball.gkFeet = false; ball.curl = null; ball.passTo = null; }
 
 // ---------- Efecto (comba) ----------
 // ángulo entre hacia dónde mira el jugador y el arco: de frente = empeine (derecho); de costado = cara interna (comba)
@@ -681,10 +681,18 @@ function cornerKick(p, mode) {
 }
 
 // pase de la computadora: elige un compañero libre y con la línea de pase despejada (si está tapada, por arriba)
+// patada en dos tiempos: al apretar, la pierna va atrás y espera; al decidir el tiro, va hacia adelante y la pelota sale en el contacto
+const STRIKE_T = 0.12;   // lo que tarda la pierna desde atrás hasta tocar la pelota
+function startWind(p, kind) { p.swing = { kind, stamp: (p.kickStamp || 0) + 1, striking: false, fn: null, done: false, age: 0 }; }
+function strike(p, kind, fn) {
+  if (!p.anim) return fn();   // sin modelo: sale enseguida
+  const sw = p.swing && p.swing.kind === kind && !p.swing.striking ? p.swing : (p.swing = { kind, stamp: (p.kickStamp || 0) + 1, age: 0 });
+  sw.striking = true; sw.done = false; sw.fn = fn; sw.strikeT = STRIKE_T; sw.rate = null;
+}
 function aiKickLater(p, fn, to) {
   if (p.pendingKick) return;
   p.pendingKick = { fn, to, t: 0.2 };
-  p.preKick = { kind: 'pass', t: 0.45, stamp: (p.kickStamp || 0) + 1 };
+  p.swing = { kind: 'pass', stamp: (p.kickStamp || 0) + 1, striking: true, strikeT: 0.2, fn: null, done: false, rate: null, age: 0 };   // solo la pierna: el pase lo hace pendingKick
 }
 function aiPassChoice(p) {
   const opp = players.filter(q => q.team !== p.team);
@@ -1295,7 +1303,7 @@ function setupPenalty(t, victim) {
 }
 const isSpot = p => { const sp = state.setPiece; return !!(sp && sp.taker === p && sp.bx !== undefined && !p.runUp); };
 // cuadro de la animación en que el pie toca la pelota (en la animación completa)
-const CONTACT = { penaltyRun: 28, powerRun: 17, kickWind: 15, passWind: 20 };
+const CONTACT = { penaltyRun: 25, powerRun: 13, kickWind: 13, passWind: 15 };   // medido en el modelo: la punta del pie llega a la pelota
 function contactTime(name) {
   const full = RAW[name] ? Math.round(RAW[name].duration * 30) : 18, sg = TRIM[name] || SEG[name] || [0, full];
   const c = CONTACT[name] !== undefined ? clamp(CONTACT[name], sg[0], sg[1]) : sg[0] + (sg[1] - sg[0]) * 0.6;
@@ -1475,9 +1483,16 @@ function step(dt) {
   if (play && hit('KeyQ', 'Switch') && ball.owner !== human) switchPlayer();
 
   for (const p of players) {
-    if (p.preKick) { p.preKick.t -= dt; if (p.preKick.t <= 0) p.preKick = null; }
+    if (p.swing) {
+      const sw = p.swing; sw.age += dt;
+      if (sw.striking && !sw.done) {
+        sw.strikeT -= dt;
+        if (sw.strikeT <= 0) { const f = sw.fn; sw.done = true; sw.fn = null; if (f && ball.owner === p) f(); }   // el pie llega a la pelota: sale
+        else if (ball.owner !== p) p.swing = null;   // se la sacaron antes del toque
+      } else if (!sw.striking && ball.owner !== p && !(p === human && state.oneTouch)) p.swing = null;   // perdió la pelota: la pierna vuelve
+      if (p.swing && sw.age > 3) p.swing = null;
+    }
     if (p.pendingKick && ball.owner !== p) p.pendingKick = null;
-    if (p.preKick && ball.owner !== p && !(p === human && state.oneTouch) && !(p.kickT > 0)) p.preKick = null;   // perdió la pelota: la pierna vuelve
     p.saveT -= dt; p.cd -= dt; p.stun -= dt; p.jumpT -= dt; p.kickT -= dt; p.cutCd -= dt; p.cutT -= dt; p.stopT -= dt; p.stopCd -= dt; p.wrongT -= dt; p.slideCd -= dt; p.recvT -= dt; p.hold -= dt;
     let tvx = 0, tvz = 0;
     if (lab.on && state.labHold === p.team && !p.gk && ball.owner !== p) { p.vx = p.vz = 0; continue; }   // laboratorio: ese equipo queda quieto
@@ -1572,10 +1587,11 @@ function step(dt) {
           if (headable(p)) { doHeader(p, state.headBuf.kind); state.headBuf = null; state.oneTouch = null; }
           else if (state.headBuf.t <= 0 || ball.owner) state.headBuf = null;
         }
-        const startPre = kind => { if (has && !isSpot(p) && !(state.setPiece && state.setPiece.taker === p && state.setPiece.type === 'throwin') && !(p.gk && !ball.gkFeet)) p.preKick = { kind, t: 0.45, stamp: (p.kickStamp || 0) + 1 }; };
+        const hands = (state.setPiece && state.setPiece.taker === p && state.setPiece.type === 'throwin') || (p.gk && !ball.gkFeet);   // con las manos: sin patada
+        const startPre = kind => { if (has && !isSpot(p) && !hands) startWind(p, kind); };
         if (es === 'press' && gShot.owned) startPre('shot');
         if (ep === 'press' && gPass.owned) startPre('pass');
-        if (es === 'hold' || ep === 'hold') p.preKick = null;   // sostenido: se carga y la patada sale al soltar
+        const kick = (kind, fn) => hands ? fn() : strike(p, kind, fn);   // la pelota sale cuando el pie llega
         if (es === 'press' && !gShot.owned && !airborne) {
           if (incoming && !p.gk) state.oneTouch = { kind: 'shot', t: 1.6, type: 'tap', charge: 0 };
           else if (p.gk) startDive(p, ix, iz);
@@ -1589,28 +1605,28 @@ function step(dt) {
           const ev = ot.kind === 'pass' ? ep : es, g = ot.kind === 'pass' ? gPass : gShot;
           if (ev === 'double') ot.type = 'double';
           if (g.holding && ot.type !== 'double') { ot.type = 'hold'; ot.charge = Math.min(1, ot.charge + dt / 0.7); }
-          if (!has && !p.preKick && ot.type !== 'hold' && Math.hypot(ball.x - p.x, ball.z - p.z) < Math.max(1.2, Math.hypot(ball.vx, ball.vz) * 0.2)) p.preKick = { kind: ot.kind, t: 0.45, stamp: (p.kickStamp || 0) + 1 };   // la pelota está por llegar
+          if (!has && !p.swing && Math.hypot(ball.x - p.x, ball.z - p.z) < Math.max(1.5, Math.hypot(ball.vx, ball.vz) * 0.3)) startWind(p, ot.kind);   // la pelota está por llegar: pierna atrás
           if (has) {
             state.oneTouch = null;
-            if (ot.kind === 'pass') { if (ot.type === 'double') pass(p, true); else if (ot.type === 'hold') passThrough(p); else pass(p, false); }
-            else { if (ot.type === 'double') shootChip(p); else if (ot.type === 'hold') shootPower(p, Math.max(0.5, ot.charge)); else shootPlaced(p); }
+            if (ot.kind === 'pass') kick('pass', () => { if (ot.type === 'double') pass(p, true); else if (ot.type === 'hold') passThrough(p); else pass(p, false); });
+            else kick('shot', () => { if (ot.type === 'double') shootChip(p); else if (ot.type === 'hold') shootPower(p, Math.max(0.5, ot.charge)); else shootPlaced(p); });
           } else if (ot.t <= 0 || ball.owner) state.oneTouch = null;
         }
         // saque de banda y saque del medio: solo se puede pasar (no patear al arco ni salir jugando)
         const throwIn = state.setPiece && (state.setPiece.type === 'throwin' || state.setPiece.type === 'kickoff') && state.setPiece.taker === p;
-        if (has && gShot.owned && throwIn && (es === 'tap' || es === 'double')) pass(p, es === 'double');   // en el saque, Tiro también saca (con un pase)
+        if (has && gShot.owned && throwIn && (es === 'tap' || es === 'double')) kick('pass', () => pass(p, es === 'double'));   // en el saque, Tiro también saca (con un pase)
         if (has && gShot.owned && !throwIn && isSpot(p)) {   // penal / tiro libre: toque = colocado, mantener = fuerte; toma carrera
           if (es === 'tap' || es === 'double') startRunUp(p, 'place', 0);
           else if (es === 'hold') { state.charging = true; state.charge = 0; }
         } else if (has && gShot.owned && !throwIn) {   // en el saque de banda no se puede patear
-          if (es === 'tap') shootPlaced(p);
-          else if (es === 'double') shootChip(p);
+          if (es === 'tap') kick('shot', () => shootPlaced(p));
+          else if (es === 'double') kick('shot', () => shootChip(p));
           else if (es === 'hold') { state.charging = true; state.charge = 0; }
         }
         if (state.charging) {
           state.charge = Math.min(1, state.charge + dt / 0.7);
           if (!has) state.charging = false;
-          else if (es === 'holdEnd') { if (isSpot(p)) startRunUp(p, 'power', state.charge); else shootPower(p, state.charge); state.charging = false; }
+          else if (es === 'holdEnd') { const c = state.charge; if (isSpot(p)) startRunUp(p, 'power', c); else kick('shot', () => shootPower(p, c)); state.charging = false; }
         }
         // Pase — sin pelota: cambiar de jugador. Con pelota: corto, por el aire o filtrado
         // Pase sin pelota: marcando = intento de quite; si no hay rival con pelota cerca = cambiar de jugador
@@ -1626,13 +1642,13 @@ function step(dt) {
         }
         const cornerTaker = state.setPiece && state.setPiece.type === 'corner' && state.setPiece.taker === p;
         if (has && gPass.owned && cornerTaker) {
-          if (ep === 'tap') cornerKick(p, 'box'); else if (ep === 'double') cornerKick(p, 'far'); else if (ep === 'holdEnd') cornerKick(p, 'short');
+          if (ep === 'tap') kick('pass', () => cornerKick(p, 'box')); else if (ep === 'double') kick('pass', () => cornerKick(p, 'far')); else if (ep === 'holdEnd') kick('pass', () => cornerKick(p, 'short'));
         } else if (has && gPass.owned && isSpot(p)) {   // tiro libre: también se puede pasar (con carrera); en el penal no
           if (state.setPiece.type === 'freekick' && (ep === 'tap' || ep === 'double')) startRunUp(p, 'pass', 0, ep === 'double');
         } else if (has && gPass.owned) {
-          if (ep === 'tap') pass(p, false);
-          else if (ep === 'double') pass(p, true);
-          else if (ep === 'holdEnd' && !throwIn) passThrough(p);   // el filtrado sale al soltar el botón
+          if (ep === 'tap') kick('pass', () => pass(p, false));
+          else if (ep === 'double') kick('pass', () => pass(p, true));
+          else if (ep === 'holdEnd' && !throwIn) kick('pass', () => passThrough(p));   // el filtrado sale al soltar el botón
         }
       }
       // el que saca un córner o un lateral no se mueve: con el joystick solo apunta
@@ -1759,6 +1775,12 @@ function step(dt) {
     const sp0 = state.setPiece, fixed = sp0 && sp0.taker === o && sp0.bx !== undefined;   // penal / tiro libre: la pelota no se mueve
     let tx = fixed ? sp0.bx : o.x + o.fx * DRIBBLE, tz = fixed ? sp0.bz : o.z + o.fz * DRIBBLE;
     if (o.gk && tx * DIR[o.team] < -(WX - 0.35)) tx = -(WX - 0.35) * DIR[o.team];   // la del arquero nunca pasa la línea de su arco
+    const sw = o.swing;
+    if (sw && sw.striking && !sw.done && o.anim && o.anim.toes && o.anim.toes.length) {   // en la patada, la pelota va al encuentro del pie que le pega
+      let best = null, top = -1e9;
+      for (const t of o.anim.toes) { t.getWorldPosition(_gv); const f = (_gv.x - o.x) * o.fx + (_gv.z - o.z) * o.fz; if (f > top) { top = f; best = { x: _gv.x, z: _gv.z }; } }
+      if (best) { tx = (tx + best.x + o.fx * 0.15) / 2; tz = (tz + best.z + o.fz * 0.15) / 2; }
+    }
     const k = Math.min(1, dt * 20);
     ball.x += (tx - ball.x) * k; ball.z += (tz - ball.z) * k; ball.y = BR; ball.vy = 0;
     const h = wallHit(ball.x, ball.z, BR);
@@ -1911,11 +1933,10 @@ function updateCamera(dt, snap) {
   const tz = clamp(ball.z * 0.3, -3, 3);
   const k = snap ? 1 : Math.min(1, dt * 3.2);
   const spc = state.setPiece;
-  if (spc && spc.bx !== undefined && (spc.type === 'penalty' || Math.abs(spc.bx) > HL - 17)) state.spotFrom = { x: spc.bx, z: spc.bz, t: spc.taker.team, pen: spc.type === 'penalty' };
-  else if (!(state.spotCam > 0)) state.spotFrom = null;
+  state.spotFrom = spc && spc.type === 'penalty' && spc.bx !== undefined ? { x: spc.bx, z: spc.bz, t: spc.taker.team, pen: true } : null;   // solo el penal; al patear vuelve la cámara de la cancha
   const s0 = state.spotFrom;
   if (s0) {   // desde atrás de la pelota, mirando al arco: se ven la carrera, la barrera y el arco entero
-    const gx = DIR[s0.t] * WX, dx = gx - s0.x, dz = -s0.z, n = Math.hypot(dx, dz) || 1, D = s0.pen ? 9.5 : 11, hh = s0.pen ? 4.8 : 6;
+    const gx = DIR[s0.t] * WX, dx = gx - s0.x, dz = -s0.z, n = Math.hypot(dx, dz) || 1, D = 13.5, hh = 6.2;
     camera.position.set(s0.x - dx / n * D, hh, s0.z - dz / n * D);
     camera.lookAt(s0.x + dx * 0.55, 0.8, s0.z + dz * 0.55);
     cam.x = clamp(s0.x, -HL + 9, HL - 9); cam.z = 0;
@@ -2077,6 +2098,7 @@ function setupModel(gltf) {
     const mixer = new THREE.AnimationMixer(m), actions = {};
     for (const k in clips) actions[k] = mixer.clipAction(clips[k]);
     p.anim = { mixer, actions, holder, cur: null, key: '', hands: [m.getObjectByName('mixamorigLeftHand'), m.getObjectByName('mixamorigRightHand')],
+      toes: [m.getObjectByName('mixamorigLeftToeBase'), m.getObjectByName('mixamorigRightToeBase')].filter(Boolean),
       body: ['mixamorigHead', 'mixamorigSpine2', 'mixamorigHips', 'mixamorigLeftFoot', 'mixamorigRightFoot'].map(n => m.getObjectByName(n)).filter(Boolean) };
   }
   lab.scale = sc;
@@ -2184,7 +2206,16 @@ function animateModel(p, dt) {
     else if (p.stun > L * 0.48) playAnim(p, A.fall, { once: true, dur: L * 0.52 }, 'fall');
     else playAnim(p, A.rise, { once: true, dur: L * 0.48 }, 'rise');
   } else if (p.gk && A.gkMiss && state.goalTimer > 0 && state.nextKick === p.team) playAnim(p, A.gkMiss, { once: true, dur: 2 }, 'miss');
-  else if (p.kickT > 0 && /^(ru|pre|windup|k)/.test(p.anim.key)) {   // la patada que ya empezó sigue; si terminó, vuelve a moverse
+  else if (p.swing && p.anim.actions[p.swing.kind === 'pass' ? 'passWind' : 'kickWind'] && !(!p.swing.striking && p === human && (state.charging || gPass.holding) && sp > 1.2)) {
+    // patada en dos tiempos (cargando y corriendo, sigue corriendo; la pierna sale al soltar)
+    const sw = p.swing, nm = sw.kind === 'pass' ? 'passWind' : 'kickWind', act = p.anim.actions[nm];
+    playAnim(p, nm, { once: true, dur: act.getClip().duration }, 'sw' + sw.stamp);
+    const con = contactTime(nm), back = Math.max(0, con - 2.5 / 30);   // pierna atrás: un instante antes del toque
+    if (!sw.striking) { if (act.time >= back) { act.time = back; act.timeScale = 0; } else act.timeScale = 1.5; }   // pierna atrás, esperando
+    else if (!sw.done) { if (sw.rate == null) sw.rate = clamp((con - act.time) / Math.max(sw.strikeT, 0.05), 0.6, 4); act.timeScale = sw.rate; }   // hacia la pelota
+    else { act.timeScale = 1; if (!act.isRunning()) p.swing = null; }   // acompaña el remate y termina
+  }
+  else if (p.kickT > 0 && /^(ru|pre|windup|k|sw)/.test(p.anim.key)) {   // la patada que ya empezó sigue; si terminó, vuelve a moverse
     if (!(p.anim.cur && p.anim.cur.isRunning()) && sp > 0.9) mirror = moveAnim(p, sp);
   } else if (p.kickT > 0) {
     const kind = p.kickKind || 'shot';
@@ -2193,10 +2224,6 @@ function animateModel(p, dt) {
       : kind === 'pass' ? A.pass : p.kickPower ? A.powerShot : A.kick;
     playAnim(p, name, { once: true, dur: name === A.gkShort ? 0.6 : 0.42 }, 'k' + name + p.kickStamp);
   } else if (p.windup > 0 && p.windup <= contactTime('kickWind') + 0.02) playAnim(p, 'kickWind', { once: true, dur: p.anim.actions.kickWind ? p.anim.actions.kickWind.getClip().duration : 0.9 }, 'windup');   // la computadora: el toque del pie coincide con el remate
-  else if (p.preKick && p.preKick.t > 0 && !(p.anim.key === 'pre' + p.preKick.stamp && !p.anim.cur.isRunning())) {   // vos: apenas apretás, la pierna va atrás; el toque coincide con la salida de la pelota
-    const nm = p.preKick.kind === 'pass' ? 'passWind' : 'kickWind', act = p.anim.actions[nm];
-    if (act) playAnim(p, nm, { once: true, dur: act.getClip().duration * 0.2 / contactTime(nm) }, 'pre' + p.preKick.stamp);
-  }
   else if (holdsHands && sp > 0.8 && A.gkWalkBall) playAnim(p, A.gkWalkBall, { speed: clamp(sp / 2.5, 0.5, 1.4) }, 'holdWalk');   // camina con la pelota en la mano
   else if (holdsHands) playAnim(p, A.gkHold, {}, 'hold');   // con la pelota en la mano sigue en movimiento (no una pose fija)
   else if (throwIn) playAnim(p, A.throwIn, { freeze: 0.05 }, 'throwHold');
@@ -2450,7 +2477,7 @@ function startSit(name) {
   const g0 = gkOf(0), g1 = gkOf(1);
   g0.x = -(HL - 1); g0.z = 0; g0.fx = 1; g0.fz = 0; g1.x = HL - 1; g1.z = 0; g1.fx = -1; g1.fz = 0;
   place(0, [[-12, -5], [-12, 5], [-4, -6], [-4, 6]]); place(1, [[12, -5], [12, 5], [4, -6], [4, 6]]);
-  lab.focus = null; lab.behind = ['penalty', 'freeKick'].includes(name);
+  lab.focus = null; lab.behind = false;
   if (name === 'gkWait') {
     place(1, [[-9, 3], [-12, -6], [-6, 8], [-3, -2]]); place(0, [[-13, 1], [-12, -7], [-10, 7], [-6, 0]]);
     giveBall(blue(0)); blue(0).fx = -1; lab.focus = g0;
@@ -2464,7 +2491,7 @@ function startSit(name) {
     place(1, [[-8, 2], [-10, -6], [-4, 6], [-2, -2]]); place(0, [[-13, -6], [-12, 7], [-6, -1], [-3, 3]]);
     const b = blue(0); b.fx = -1; b.fz = 0; giveBall(b); b.windup = 0.35; b.wc = Math.random(); b.wz = rand(-2.5, 2.5); b.wcurl = false; lab.focus = g0;
   } else if (name === 'penalty' || name === 'penaltyAgainst') {
-    state.allAI = false; setupPenalty(name === 'penalty' ? 0 : 1, null); lab.focus = state.setPiece.taker;
+    state.allAI = false; setupPenalty(name === 'penalty' ? 0 : 1, null);
   } else if (name.startsWith('shot')) {
     // un rival le patea al arco desde 10 m, con la altura y la fuerza elegidas
     place(1, [[-(HL - 10), 0], [-6, -7], [-2, 6], [3, 0]]); place(0, [[-12, -8], [-12, 8], [-4, -4], [2, 4]]);
@@ -2472,11 +2499,11 @@ function startSit(name) {
     const SH = { shotLow: [0, 0.2, 11], shotMid: [0.1, 1.0, 15], shotHigh: [0, 1.45, 12], shotJump: [0.2, 2.05, 13], shotSideLow: [2.3, 0.2, 12], shotSideHard: [2.6, 0.2, 24], shotSideMid: [2.6, 1.1, 20], shotOver: [0.1, 3.0, 17] }[name];
     lab.pendingShot = { b, z: SH[0], y: SH[1], v: SH[2], t: 0.6 };
   } else if (name === 'freeKick') {
-    state.allAI = false; state.restart = { foul: true, x: HL - 9, z: 3.5, lastTeam: 1, victim: null }; restartPlay(); lab.focus = state.setPiece.taker;
+    state.allAI = false; state.restart = { foul: true, x: HL - 9, z: 3.5, lastTeam: 1, victim: null }; restartPlay();   // cámara de la cancha: se ven los compañeros
   } else if (name === 'corner') {
-    state.allAI = false; state.restart = { x: HL + 1, z: 6, endLine: true, lastTeam: 1 }; restartPlay(); lab.focus = state.setPiece.taker;
+    state.allAI = false; state.restart = { x: HL + 1, z: 6, endLine: true, lastTeam: 1 }; restartPlay();
   } else if (name === 'throwIn') {
-    state.allAI = false; state.restart = { x: 5, z: HW + 1, lastTeam: 1 }; restartPlay(); lab.focus = state.setPiece.taker;
+    state.allAI = false; state.restart = { x: 5, z: HW + 1, lastTeam: 1 }; restartPlay();
   } else if (name === 'waitPass') {
     state.allAI = false; state.labHold = 1;
     const c = red(2); c.x = -2; c.z = 0; c.fx = 1; giveBall(c); setHuman(c);
