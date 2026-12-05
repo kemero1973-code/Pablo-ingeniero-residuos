@@ -1,0 +1,19 @@
+# Netlify publica SOLO la carpeta del juego (futbol-5). El resto del repositorio no se publica.
+[build]
+  publish = "futbol-5"
+  command = "echo 'sin compilacion'"
+
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/*.glb"
+  [headers.values]
+    Content-Type = "model/gltf-binary"
+
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json"
